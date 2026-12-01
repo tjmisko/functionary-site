@@ -1,0 +1,232 @@
+---
+/**
+ * Round 1, direction B: Contrast.
+ * The problem is the hero: one job done twice, by an agent and by a flow.
+ * Then what it is for, then the film, then the download.
+ */
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Button from "../../components/Button.astro";
+import RunTwice from "../../components/figures/RunTwice.astro";
+import JobGlyph from "../../components/figures/JobGlyph.astro";
+import Film from "../../components/rounds/Film.astro";
+import Rise from "../../components/home/Rise.astro";
+import RoundNav from "../../components/rounds/RoundNav.astro";
+import { jobs, pillars } from "../../components/home/content";
+---
+
+<BaseLayout title="Round 1 B. Functionary">
+  <section class="hero">
+    <div class="container wide split">
+      <div class="copy">
+        <Rise lines={["The same job,", "done the same way", "every time."]} class="big" />
+        <p class="lede">
+          Ask an agent twice and you get two processes. Functionary turns the
+          job into a program, so every run follows it and leaves a record.
+        </p>
+        <div class="cta">
+          <Button href="/download">Download</Button>
+          <Button href="#film" variant="ghost">Watch the film</Button>
+        </div>
+      </div>
+      <div class="fig">
+        <RunTwice />
+      </div>
+    </div>
+  </section>
+
+  <section class="strip">
+    <div class="container wide">
+      <ul>
+        {pillars.map((p) => (
+          <li>
+            <h3>{p.title}</h3>
+            <p>{p.body}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="jobs">
+    <div class="container wide">
+      <div class="jhead">
+        <h2>For research that repeats</h2>
+        <p>The same few operations across dozens or hundreds of sources, where one skipped source spoils the result.</p>
+      </div>
+      <div class="rail" tabindex="0" aria-label="Jobs">
+        {jobs.map((j) => (
+          <article>
+            <JobGlyph job={j.job} />
+            <h3>{j.name}</h3>
+            <p>{j.what}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <Film mode="rail" title="See a whole job" sub="From a prompt to a flow, a run and its record." />
+
+  <section class="get">
+    <div class="container wide">
+      <h2>Runs on your machine. Model calls go to the provider you connect.</h2>
+      <Button href="/download">Download</Button>
+    </div>
+  </section>
+
+  <RoundNav current="b" />
+</BaseLayout>
+
+<style>
+  .hero {
+    padding-block: clamp(3.5rem, 2rem + 6vh, 6rem);
+  }
+  .split {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: clamp(2rem, 1rem + 4vw, 5rem);
+    align-items: center;
+  }
+  .hero :global(.big) {
+    font-size: clamp(2.5rem, 1.4rem + 3.6vw, 4.5rem);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.02;
+    color: var(--fg-0);
+  }
+  .lede {
+    margin-top: var(--s-24);
+    max-width: 32rem;
+    font-size: var(--ms-lead);
+    animation: fade 0.7s 0.4s ease both;
+  }
+  .cta {
+    margin-top: var(--s-32);
+    display: flex;
+    gap: var(--s-12);
+    animation: fade 0.7s 0.5s ease both;
+  }
+  .fig {
+    animation: fade 0.9s 0.25s ease both;
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .strip {
+    border-block: 1px solid var(--border-0);
+  }
+  .strip ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .strip li {
+    padding: var(--s-32) var(--s-24) var(--s-32) 0;
+  }
+  .strip li + li {
+    padding-left: var(--s-24);
+    border-left: 1px solid var(--border-0);
+  }
+  .strip h3 {
+    font-family: var(--font-mono);
+    font-size: var(--fs-13);
+    font-weight: 600;
+    color: var(--accent-strong);
+  }
+  .strip p {
+    margin-top: var(--s-8);
+    font-size: var(--ms-small);
+    color: var(--fg-2);
+    line-height: 1.6;
+  }
+
+  .jobs,
+  .get {
+    padding-block: clamp(4rem, 3rem + 5vw, 7rem);
+  }
+  h2 {
+    font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.1rem);
+    letter-spacing: -0.02em;
+  }
+  .jhead p {
+    margin-top: var(--s-8);
+    color: var(--fg-2);
+    max-width: 40rem;
+  }
+  .rail {
+    margin-top: var(--s-32);
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(15rem, 1fr);
+    gap: var(--s-16);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: var(--s-12);
+    scrollbar-width: thin;
+  }
+  .rail:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+  }
+  .rail article {
+    scroll-snap-align: start;
+    border: 1px solid var(--border-0);
+    border-radius: 10px;
+    padding: var(--s-20);
+    background: var(--bg-1);
+    transition: border-color var(--t-medium), transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .rail article:hover {
+    border-color: var(--border-2);
+    transform: translateY(-2px);
+  }
+  .rail :global(.glyph) {
+    width: 120px;
+    height: 48px;
+    margin-bottom: var(--s-16);
+  }
+  .rail h3 {
+    font-size: 1rem;
+  }
+  .rail p {
+    margin-top: var(--s-6);
+    font-size: var(--ms-small);
+    color: var(--fg-2);
+    line-height: 1.55;
+  }
+
+  .get {
+    border-top: 1px solid var(--border-0);
+  }
+  .get h2 {
+    max-width: 36rem;
+    margin-bottom: var(--s-24);
+  }
+
+  @media (max-width: 960px) {
+    .split {
+      grid-template-columns: 1fr;
+    }
+    .strip ul {
+      grid-template-columns: 1fr;
+    }
+    .strip li,
+    .strip li + li {
+      padding: var(--s-20) 0;
+      border-left: 0;
+    }
+    .strip li + li {
+      border-top: 1px solid var(--border-0);
+    }
+  }
+</style>

@@ -20,7 +20,7 @@ DEPLOY_URL="${DEPLOY_URL:-https://functionary.app}"
 # Where the build waits on the server, under the ssh account's home.
 STAGE="functionary-site-deploy"
 # Pages that exist for working on the site and must never be published.
-INTERNAL=(hero-frame heroes)
+INTERNAL=(hero-frame heroes rounds)
 
 mode="deploy"
 case "${1:-}" in

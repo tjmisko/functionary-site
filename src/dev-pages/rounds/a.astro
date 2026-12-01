@@ -1,0 +1,251 @@
+---
+/**
+ * Round 1, direction A: Statement.
+ * Claim, then the film as proof, then the three mechanisms, the jobs, and the download.
+ */
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Button from "../../components/Button.astro";
+import JobGlyph from "../../components/figures/JobGlyph.astro";
+import Film from "../../components/rounds/Film.astro";
+import Rise from "../../components/home/Rise.astro";
+import RoundNav from "../../components/rounds/RoundNav.astro";
+import { jobs, pillars } from "../../components/home/content";
+import { release } from "../../lib/release";
+---
+
+<BaseLayout title="Round 1 A. Functionary">
+  <section class="hero">
+    <div class="container">
+      <Rise lines={["Agent work", "you can check", "and reproduce."]} class="big" />
+      <div class="under">
+        <p class="lede">
+          An agent writes the job as a program built from fixed blocks. A
+          runtime executes it and records every run.
+        </p>
+        <div class="cta">
+          <Button href="/download">Download</Button>
+          <a class="watch" href="#film">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z" /></svg>
+            Watch the film
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <Film mode="rail" />
+
+  <section class="pillars">
+    <div class="container">
+      <h2>What makes it reproducible</h2>
+      <ul>
+        {pillars.map((p) => (
+          <li>
+            <h3>{p.title}</h3>
+            <p>{p.body}</p>
+          </li>
+        ))}
+      </ul>
+      <a class="more" href="/design">How it works, in full</a>
+    </div>
+  </section>
+
+  <section class="jobs">
+    <div class="container">
+      <h2>The jobs it is for</h2>
+      <p class="sub">Research that repeats the same few operations across dozens or hundreds of sources.</p>
+      <div class="grid">
+        {jobs.map((j) => (
+          <article>
+            <JobGlyph job={j.job} />
+            <h3>{j.name}</h3>
+            <p>{j.what}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="get">
+    <div class="container">
+      <h2>Runs on your machine</h2>
+      <p>A local server, used from a browser or a terminal. Builds are posted at release for:</p>
+      <ul class="targets">
+        {release.builds.map((b) => <li>{b.os} {b.arch}</li>)}
+      </ul>
+      <Button href="/download">Download</Button>
+    </div>
+  </section>
+
+  <RoundNav current="a" />
+</BaseLayout>
+
+<style>
+  .hero {
+    padding-block: clamp(5rem, 3rem + 10vh, 9rem) clamp(4rem, 2rem + 8vh, 7rem);
+  }
+  .hero :global(.big) {
+    font-size: clamp(3rem, 1.6rem + 6vw, 6.25rem);
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 0.98;
+    color: var(--fg-0);
+  }
+  .under {
+    margin-top: clamp(2rem, 1rem + 3vw, 3.5rem);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: var(--s-24) var(--s-40);
+    animation: fade 0.7s 0.45s ease both;
+  }
+  .lede {
+    max-width: 30rem;
+    font-size: var(--ms-lead);
+    line-height: 1.55;
+  }
+  .cta {
+    display: flex;
+    align-items: center;
+    gap: var(--s-20);
+  }
+  .watch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-8);
+    font-family: var(--font-mono);
+    font-size: var(--fs-13);
+    color: var(--fg-1);
+    transition: color var(--t-fast);
+  }
+  .watch:hover {
+    color: var(--fg-0);
+  }
+  .watch svg {
+    width: 12px;
+    height: 12px;
+    fill: currentColor;
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .pillars,
+  .jobs,
+  .get {
+    padding-block: clamp(4rem, 3rem + 5vw, 7rem);
+    border-top: 1px solid var(--border-0);
+  }
+  h2 {
+    font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.1rem);
+    letter-spacing: -0.02em;
+  }
+  .pillars ul {
+    list-style: none;
+    margin: var(--s-32) 0 0;
+    padding: 0;
+  }
+  .pillars li {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1fr) 2.2fr;
+    gap: var(--s-24);
+    padding-block: var(--s-24);
+    border-top: 1px solid var(--border-0);
+  }
+  .pillars li:last-child {
+    border-bottom: 1px solid var(--border-0);
+  }
+  .pillars h3 {
+    font-size: 1.125rem;
+  }
+  .pillars li p {
+    max-width: 40rem;
+  }
+  .more {
+    display: inline-block;
+    margin-top: var(--s-24);
+    font-family: var(--font-mono);
+    font-size: var(--fs-13);
+    color: var(--accent-strong);
+    border-bottom: 1px solid var(--accent-muted);
+  }
+  .more:hover {
+    color: var(--fg-0);
+  }
+
+  .sub {
+    margin-top: var(--s-8);
+    color: var(--fg-2);
+  }
+  .grid {
+    margin-top: var(--s-32);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border-0);
+    border: 1px solid var(--border-0);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .grid article {
+    background: var(--bg-0);
+    padding: var(--s-24);
+    transition: background var(--t-medium);
+  }
+  .grid article:hover {
+    background: var(--bg-1);
+  }
+  .grid :global(.glyph) {
+    width: 120px;
+    height: 48px;
+    margin-bottom: var(--s-16);
+  }
+  .grid h3 {
+    font-size: 1rem;
+  }
+  .grid p {
+    margin-top: var(--s-6);
+    font-size: var(--ms-small);
+    color: var(--fg-2);
+    line-height: 1.55;
+  }
+
+  .get p {
+    margin-top: var(--s-8);
+    color: var(--fg-2);
+  }
+  .targets {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-20) 0 var(--s-32);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-8);
+  }
+  .targets li {
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    color: var(--fg-1);
+    border: 1px solid var(--border-1);
+    border-radius: var(--r-6);
+    padding: 0.35rem 0.7rem;
+  }
+
+  @media (max-width: 860px) {
+    .pillars li {
+      grid-template-columns: 1fr;
+      gap: var(--s-8);
+    }
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

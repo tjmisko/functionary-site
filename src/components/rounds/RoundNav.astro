@@ -1,0 +1,55 @@
+---
+/** Review aid on the round pages only: switch between directions. Not part of any design. */
+interface Props {
+  current: "a" | "b" | "c";
+}
+const { current } = Astro.props;
+const rounds = [
+  { id: "a", name: "A Statement" },
+  { id: "b", name: "B Contrast" },
+  { id: "c", name: "C Manual" },
+] as const;
+---
+
+<nav class="rn" aria-label="Design rounds">
+  <a href="/rounds" class="all">Round 1</a>
+  {rounds.map((r) => (
+    <a href={`/rounds/${r.id}`} class:list={[{ on: r.id === current }]} aria-current={r.id === current ? "page" : undefined}>{r.name}</a>
+  ))}
+</nav>
+
+<style>
+  .rn {
+    position: fixed;
+    left: 50%;
+    bottom: 1rem;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border-1);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--bg-2) 88%, transparent);
+    backdrop-filter: blur(10px);
+    box-shadow: var(--shadow-lg);
+  }
+  a {
+    font-family: var(--font-mono);
+    font-size: var(--fs-11);
+    color: var(--fg-2);
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  a:hover {
+    color: var(--fg-0);
+  }
+  a.on {
+    background: var(--bg-4);
+    color: var(--fg-0);
+  }
+  .all {
+    color: var(--fg-3);
+  }
+</style>

@@ -1,0 +1,606 @@
+<title>Functionary Home Studies</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one reading column of studies; each study is a working piece, not a picture of one.
+   Palette and type are the product's own (vendored canvas tokens): slate ground, one steel accent,
+   category colours only inside drawings. Single dark look by choice. */
+:root {
+  --bg-0: #0b0d10;
+  --bg-ink: #07080a;
+  --bg-1: #14171c;
+  --bg-2: #1c2128;
+  --bg-3: #262d36;
+  --fg-0: #e6e9ee;
+  --fg-1: #b8bdc7;
+  --fg-2: #8a909a;
+  --fg-3: #5b6068;
+  --line: #2a2f37;
+  --line-2: #3a4049;
+  --line-3: #4a525d;
+  --accent: #8ba1b3;
+  --accent-hi: #b0c2d0;
+  --accent-lo: #657c8e;
+  --accent-fill: #24303a;
+  --ok: #78a68e;
+  --bad: #c66060;
+  --warn: #c5a16d;
+  --k-source: rgba(77, 128, 230, 0.9);
+  --k-block: rgba(166, 107, 217, 0.9);
+  --k-agent: rgba(214, 92, 171, 0.9);
+  --k-transform: rgba(64, 184, 191, 0.9);
+  --k-human: rgba(242, 209, 77, 0.9);
+  --grid: rgba(230, 233, 238, 0.04);
+
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --ease-out: cubic-bezier(0.2, 0.75, 0.15, 1);
+  --ease-io: cubic-bezier(0.6, 0, 0.2, 1);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg-0);
+  color: var(--fg-1);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 3.5rem 6rem; }
+h1, h2, h3 { color: var(--fg-0); font-weight: 600; letter-spacing: -0.015em; line-height: 1.15; text-wrap: balance; margin: 0; }
+p { margin: 0; text-wrap: pretty; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top h1 { font-size: clamp(1.8rem, 1.3rem + 2vw, 2.6rem); letter-spacing: -0.025em; }
+.top p { margin-top: 0.75rem; max-width: 40rem; color: var(--fg-2); }
+.study { margin-top: 4.5rem; padding-top: 2.5rem; border-top: 1px solid var(--line); }
+.study > h2 { font-size: clamp(1.35rem, 1.1rem + 1vw, 1.75rem); letter-spacing: -0.02em; }
+.study > .intro { margin-top: 0.6rem; max-width: 42rem; color: var(--fg-2); }
+
+/* ---------- Study 1: the lede ---------- */
+.angles { margin-top: 1.75rem; display: flex; flex-wrap: wrap; gap: 6px; }
+.angles button {
+  border: 1px solid var(--line-2); background: var(--bg-1); border-radius: 999px;
+  padding: 0.4rem 0.9rem; font-family: var(--mono); font-size: 12px; color: var(--fg-2); cursor: pointer;
+  transition: color 0.08s, border-color 0.08s, background 0.08s;
+}
+.angles button:hover { color: var(--fg-0); border-color: var(--line-3); }
+.angles button[aria-pressed="true"] { color: var(--fg-0); background: var(--bg-3); border-color: var(--accent-lo); }
+.angles kbd { font-family: inherit; color: var(--fg-3); margin-left: 0.4rem; }
+
+.mock {
+  margin-top: 1rem; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  background: var(--bg-0);
+}
+.mock-bar {
+  display: flex; align-items: center; gap: 1.25rem; padding: 0.7rem 1.25rem;
+  border-bottom: 1px solid var(--line); background: var(--bg-1);
+}
+.wm { font-family: var(--mono); font-weight: 700; letter-spacing: 2px; text-transform: uppercase; font-size: 13px; color: var(--accent-hi); }
+.mock-bar nav { display: flex; gap: 1rem; margin-right: auto; font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+.btn { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--mono); font-weight: 600; font-size: 13px; border-radius: 6px; padding: 0.6rem 1.1rem; border: 1px solid transparent; cursor: pointer; white-space: nowrap; transition: background 0.12s, border-color 0.12s, color 0.12s; }
+.btn.sm { font-size: 12px; padding: 0.35rem 0.75rem; }
+.btn.primary { background: var(--accent); color: var(--bg-0); }
+.btn.primary:hover { background: var(--accent-hi); }
+.btn.ghost { border-color: var(--line-2); color: var(--fg-0); background: none; }
+.btn.ghost:hover { border-color: var(--accent); }
+.mock-hero { padding: clamp(2.5rem, 1rem + 6vw, 5.5rem) clamp(1.25rem, 0.5rem + 4vw, 4rem) clamp(2.5rem, 1rem + 5vw, 4.5rem); }
+.mock-hero h3 {
+  font-size: clamp(2.2rem, 1rem + 4.6vw, 4.6rem); font-weight: 600; letter-spacing: -0.035em; line-height: 1;
+  max-width: 14ch;
+}
+.rise .l { display: block; overflow: clip; overflow-clip-margin: 0.12em; padding-bottom: 0.04em; }
+.rise .l > span { display: inline-block; }
+.rise.go .l > span { animation: rise 0.85s var(--ease-out) both; animation-delay: calc(0.04s + var(--i) * 0.08s); }
+@keyframes rise { from { transform: translateY(108%); } }
+.mock-under { margin-top: clamp(1.5rem, 1rem + 2vw, 2.5rem); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1.5rem 2.5rem; }
+.mock-under p { max-width: 31rem; font-size: 1.0625rem; color: var(--fg-1); }
+.go-fade { animation: fade 0.6s 0.35s ease both; }
+@keyframes fade { from { opacity: 0; transform: translateY(8px); } }
+.cta { display: flex; gap: 0.75rem; align-items: center; }
+.angle-note {
+  margin-top: 1rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
+  background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+}
+.angle-note div { background: var(--bg-1); padding: 1rem 1.1rem; min-width: 0; }
+.angle-note h4 { margin: 0; font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--fg-2); }
+.angle-note p { margin-top: 0.35rem; font-size: 14px; line-height: 1.55; color: var(--fg-1); }
+
+/* ---------- Study 2: naming ---------- */
+.names { margin-top: 1.75rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.name {
+  border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.2rem; background: var(--bg-1); min-width: 0;
+}
+.name.pick { border-color: var(--accent-lo); background: linear-gradient(var(--accent-fill), var(--accent-fill)) padding-box; }
+.name h3 { font-size: 1.05rem; display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.name .tag { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--accent-hi); }
+.name .use { margin-top: 0.5rem; font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+.name p { margin-top: 0.5rem; font-size: 14px; line-height: 1.55; }
+
+/* ---------- Study 3: the walkthrough ---------- */
+.deck { margin-top: 1.75rem; }
+.deck-head { display: flex; justify-content: space-between; align-items: end; gap: 1.5rem; flex-wrap: wrap; }
+.deck-head h3 { font-size: clamp(1.4rem, 1.1rem + 1.2vw, 2rem); letter-spacing: -0.02em; }
+.deck-head p { margin-top: 0.35rem; color: var(--fg-2); }
+.pace { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; padding: 2px; background: var(--bg-1); }
+.pace button { border: 0; background: none; border-radius: 6px; padding: 0.35rem 0.75rem; font-family: var(--mono); font-size: 12px; color: var(--fg-2); cursor: pointer; }
+.pace button[aria-pressed="true"] { background: var(--bg-3); color: var(--fg-0); }
+
+.stage {
+  position: relative; margin-top: 1rem; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+  background-color: var(--bg-ink);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+  aspect-ratio: 16 / 8.2; max-width: 100%;
+}
+.slide { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr); align-items: center; gap: 1rem; padding: clamp(1rem, 0.5rem + 2.5vw, 2.5rem); opacity: 0; visibility: hidden; transition: opacity 0.35s ease, visibility 0s 0.35s; }
+.slide.on { opacity: 1; visibility: visible; transition: opacity 0.35s ease, visibility 0s; }
+.slide .copy { min-width: 0; }
+.slide .n { font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
+.slide h4 { margin: 0.4rem 0 0; font-size: clamp(1.25rem, 0.9rem + 1.5vw, 2rem); color: var(--fg-0); font-weight: 600; letter-spacing: -0.025em; line-height: 1.1; text-wrap: balance; }
+.slide .copy p { margin-top: 0.75rem; font-size: clamp(0.9rem, 0.8rem + 0.35vw, 1.05rem); color: var(--fg-1); max-width: 22rem; }
+.slide.play .copy > * { animation: fade 0.55s var(--ease-out) both; }
+.slide.play .copy h4 { animation-delay: 0.06s; }
+.slide.play .copy p { animation-delay: 0.14s; }
+.scene { width: 100%; height: auto; display: block; overflow: visible; }
+
+.rail { margin-top: 0.9rem; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.rail button { all: unset; box-sizing: border-box; display: grid; gap: 0.5rem; padding-block: 4px 6px; cursor: pointer; min-width: 0; border-radius: 4px; }
+.rail button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.seg { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.seg i { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); }
+.rail button.done .seg i { transform: scaleX(1); }
+.rail button.on .seg i { animation: fill var(--dur, 6s) linear both; }
+.rail button.on.held .seg i { animation-play-state: paused; }
+.manual .rail button.on .seg i { animation: none; transform: scaleX(1); }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.rail span { font-family: var(--mono); font-size: 12px; color: var(--fg-3); transition: color 0.12s; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail button:hover span { color: var(--fg-1); }
+.rail button.on span { color: var(--fg-0); }
+.deck-ctl { margin-top: 0.75rem; display: flex; gap: 0.5rem; align-items: center; }
+.deck-ctl .hint { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--fg-3); }
+.icon { width: 2.25rem; height: 2.25rem; padding: 0; justify-content: center; }
+.icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Scene vocabulary. Every element's resting style is its final frame; .play replays the entrance. */
+.scene text { font-family: var(--mono); font-size: 11px; fill: var(--fg-2); }
+.scene .t0 { fill: var(--fg-0); }
+.scene .mid { text-anchor: middle; }
+.box { fill: var(--bg-2); stroke: var(--line-2); }
+.node { fill: color-mix(in srgb, var(--c) 16%, var(--bg-2)); stroke: var(--c); stroke-width: 1.25; }
+.wire { fill: none; stroke: var(--c); stroke-width: 1.5; }
+.ln { fill: none; stroke: var(--line-3); stroke-width: 1.25; }
+.dot { fill: var(--bg-3); stroke: var(--line-3); }
+.k-source { --c: var(--k-source); } .k-block { --c: var(--k-block); } .k-agent { --c: var(--k-agent); }
+.k-transform { --c: var(--k-transform); } .k-human { --c: var(--k-human); } .k-ok { --c: var(--ok); } .k-bad { --c: var(--bad); } .k-accent { --c: var(--accent-hi); }
+.solid { fill: var(--c); }
+.ring { fill: none; stroke: var(--k-human); stroke-width: 1.5; }
+
+.play .draw { animation: draw var(--d, 1.2s) var(--at, 0s) var(--ease-io) both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.draw { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.play .pop { animation: pop 0.45s var(--at, 0s) var(--ease-out) both; transform-box: fill-box; transform-origin: center; }
+@keyframes pop { from { opacity: 0; transform: scale(0.85); } }
+.play .in { animation: inn 0.4s var(--at, 0s) ease both; }
+@keyframes inn { from { opacity: 0; } }
+.play .slide-x { animation: slx 0.7s var(--at, 0s) var(--ease-io) both; transform-box: fill-box; }
+@keyframes slx { from { transform: translate(var(--fx, 0px), var(--fy, 0px)); } }
+.play .grow { animation: grow 0.5s var(--at, 0s) var(--ease-out) both; transform-box: fill-box; transform-origin: left center; }
+@keyframes grow { from { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .rail button.on .seg i { transform: scaleX(1); }
+}
+@media (max-width: 760px) {
+  .angle-note, .names { grid-template-columns: 1fr; }
+  .stage { aspect-ratio: auto; min-height: 30rem; }
+  .slide { grid-template-columns: 1fr; align-content: start; }
+  .rail span { display: none; }
+  .rail { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>Functionary home, round 2 studies</h1>
+    <p>Three things to settle before the site is rebuilt: what the first screen says, what to call the section the old hero becomes, and how that section should move. Everything below works; click it.</p>
+  </header>
+
+  <!-- Study 1 -->
+  <section class="study" aria-labelledby="s1">
+    <h2 id="s1">The first screen</h2>
+    <p class="intro">Five ways to tell the story, each shown as the hero it would make. The headline animates in once; switch angles with the buttons or keys 1 to 5.</p>
+
+    <div class="angles" role="group" aria-label="Story angles" id="angles"></div>
+
+    <div class="mock" aria-live="polite">
+      <div class="mock-bar">
+        <span class="wm">Functionary</span>
+        <nav><span>Walkthrough</span><span>Design</span><span>Blog</span></nav>
+        <span class="btn primary sm">Download</span>
+      </div>
+      <div class="mock-hero">
+        <h3 class="rise" id="mock-h"></h3>
+        <div class="mock-under" id="mock-under">
+          <p id="mock-lede"></p>
+          <div class="cta">
+            <span class="btn primary">Download</span>
+            <span class="btn ghost">See the walkthrough</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="angle-note">
+      <div><h4>The story</h4><p id="note-story"></p></div>
+      <div><h4>What comes next on the page</h4><p id="note-next"></p></div>
+      <div><h4>The risk</h4><p id="note-risk"></p></div>
+    </div>
+  </section>
+
+  <!-- Study 2 -->
+  <section class="study" aria-labelledby="s2">
+    <h2 id="s2">What to call it</h2>
+    <p class="intro">The old hero becomes a section you step through: each step plays a short scene once, then holds, so it reads like a slide you can stay on. It needs a name for the nav, the hero button and the section heading.</p>
+    <div class="names">
+      <div class="name pick">
+        <h3>Walkthrough <span class="tag">recommended</span></h3>
+        <p class="use">Nav: Walkthrough. Button: See the walkthrough.</p>
+        <p>Says exactly what it is: someone takes you through it, one step at a time, at your pace. Fits both the deck and the motion.</p>
+      </div>
+      <div class="name">
+        <h3>Tour</h3>
+        <p class="use">Nav: Tour. Button: Take the tour.</p>
+        <p>Shortest in the nav. Reads a little like product onboarding, which this is not.</p>
+      </div>
+      <div class="name">
+        <h3>How it works</h3>
+        <p class="use">Nav: How it works. Button: See how it works.</p>
+        <p>The most familiar label, and the most generic. Collides with the Design page, which is also how it works.</p>
+      </div>
+      <div class="name">
+        <h3>From prompt to flow</h3>
+        <p class="use">Section heading only, under any of the names above.</p>
+        <p>Not a name for the format, but a good heading for it: it is the arc the five steps follow.</p>
+      </div>
+    </div>
+    <p class="intro" style="margin-top:1rem">Avoided: Run-through and Playback. Both lean on Run and play, which already mean something in the product.</p>
+  </section>
+
+  <!-- Study 3 -->
+  <section class="study" aria-labelledby="s3">
+    <h2 id="s3">How the walkthrough moves</h2>
+    <p class="intro">Between a film and a deck: a scene plays once when you arrive on a step, then holds. Auto pacing moves on after a few seconds unless you click into it; Manual waits for you. Arrow keys work when the stage is in view.</p>
+
+    <div class="deck" id="deck">
+      <div class="deck-head">
+        <div>
+          <h3>From prompt to flow</h3>
+          <p>Five steps, about thirty seconds if you let it run.</p>
+        </div>
+        <div class="pace" role="group" aria-label="Pacing">
+          <button type="button" data-pace="auto" aria-pressed="true">Auto</button>
+          <button type="button" data-pace="manual" aria-pressed="false">Manual</button>
+        </div>
+      </div>
+
+      <div class="stage" id="stage" tabindex="-1">
+
+        <!-- 1: a prompt -->
+        <article class="slide" data-dur="6.5" aria-label="Step 1 of 5">
+          <div class="copy">
+            <span class="n">1 of 5</span>
+            <h4>An agent gets a prompt</h4>
+            <p>How the work gets done is left to it. Ask twice and it reads different sources, in a different order, and gives two answers.</p>
+          </div>
+          <svg class="scene" viewBox="0 0 560 320" role="img" aria-label="The same prompt given twice takes two different paths through the sources and produces two different answers.">
+            <rect class="box pop" x="20" y="136" width="96" height="48" rx="8" style="--at:.1s"/>
+            <text x="68" y="157" class="mid t0 in" style="--at:.2s">prompt</text>
+            <text x="68" y="172" class="mid in" style="--at:.25s">brief.md</text>
+            <g id="dots1"></g>
+            <path class="wire k-accent draw" pathLength="1" style="--at:.6s;--d:1.6s" d="M116 152 C 170 120, 190 70, 230 76 S 300 150, 330 120 S 380 40, 420 70 S 455 120, 470 110"/>
+            <path class="wire k-human draw" pathLength="1" style="--at:2.2s;--d:1.6s" d="M116 168 C 160 230, 210 250, 250 230 S 290 170, 340 200 S 390 270, 430 240 S 460 210, 470 214"/>
+            <rect class="node k-accent pop" x="476" y="92" width="56" height="36" rx="6" style="--at:2.1s"/>
+            <text x="504" y="114" class="mid t0 in" style="--at:2.2s">A</text>
+            <rect class="node k-human pop" x="476" y="196" width="56" height="36" rx="6" style="--at:3.7s"/>
+            <text x="504" y="218" class="mid t0 in" style="--at:3.8s">B</text>
+            <text x="504" y="150" class="mid in" style="--at:2.3s">11 of 28</text>
+            <text x="504" y="254" class="mid in" style="--at:3.9s">13 of 28</text>
+          </svg>
+        </article>
+
+        <!-- 2: a flow -->
+        <article class="slide" data-dur="6" aria-label="Step 2 of 5">
+          <div class="copy">
+            <span class="n">2 of 5</span>
+            <h4>The agent writes a flow</h4>
+            <p>The job becomes a short program built from fixed blocks. What may be read, what each part returns and how they connect are written down.</p>
+          </div>
+          <svg class="scene" viewBox="0 0 560 320" role="img" aria-label="Four blocks are placed on a sheet named flow.rs and wired in order: Source, Map, Block, Write.">
+            <rect class="box in" x="20" y="70" width="520" height="180" rx="10" style="--at:.1s"/>
+            <rect class="box in" x="20" y="54" width="90" height="22" rx="5" style="--at:.15s"/>
+            <text x="65" y="69" class="mid t0 in" style="--at:.2s">flow.rs</text>
+            <g class="slide-x" style="--at:.35s;--fx:-30px;--fy:40px"><rect class="node k-source" x="44" y="136" width="96" height="48" rx="8"/><text x="92" y="164" class="mid t0">Source</text></g>
+            <g class="slide-x" style="--at:.5s;--fx:20px;--fy:-50px"><rect class="node k-transform" x="170" y="136" width="96" height="48" rx="8"/><text x="218" y="164" class="mid t0">Map</text></g>
+            <g class="slide-x" style="--at:.65s;--fx:-20px;--fy:50px"><rect class="node k-block" x="296" y="136" width="96" height="48" rx="8"/><text x="344" y="164" class="mid t0">Block</text></g>
+            <g class="slide-x" style="--at:.8s;--fx:30px;--fy:-40px"><rect class="node k-ok" x="422" y="136" width="96" height="48" rx="8"/><text x="470" y="164" class="mid t0">Write</text></g>
+            <path class="wire k-source draw" pathLength="1" style="--at:1.6s;--d:.35s" d="M140 160 H170"/>
+            <path class="wire k-transform draw" pathLength="1" style="--at:1.9s;--d:.35s" d="M266 160 H296"/>
+            <path class="wire k-block draw" pathLength="1" style="--at:2.2s;--d:.35s" d="M392 160 H422"/>
+            <text x="280" y="226" class="mid in" style="--at:2.8s">the runtime executes this. the agent does not.</text>
+          </svg>
+        </article>
+
+        <!-- 3: a run record -->
+        <article class="slide" data-dur="6.5" aria-label="Step 3 of 5">
+          <div class="copy">
+            <span class="n">3 of 5</span>
+            <h4>Every run leaves a record</h4>
+            <p>A run pins the revision it executes. Each block call is recorded with its result, each model call leaves a receipt, and a source that failed stays as a failed row.</p>
+          </div>
+          <svg class="scene" viewBox="0 0 560 320" role="img" aria-label="A run record fills row by row: each source with a check mark and a receipt, one row marked failed.">
+            <rect class="box in" x="40" y="30" width="480" height="260" rx="10" style="--at:.05s"/>
+            <text x="62" y="58" class="t0 in" style="--at:.1s">run 0142</text>
+            <text x="498" y="58" class="in" style="--at:.15s" text-anchor="end">flow rev 2, pinned</text>
+            <line class="ln in" x1="40" y1="72" x2="520" y2="72" style="--at:.15s"/>
+            <g id="rows"></g>
+          </svg>
+        </article>
+
+        <!-- 4: replicate -->
+        <article class="slide" data-dur="6.5" aria-label="Step 4 of 5">
+          <div class="copy">
+            <span class="n">4 of 5</span>
+            <h4>Judgement calls, run several times</h4>
+            <p>Replicate gives the same input to a judgement block five times. Where the passes disagree is the part worth a closer look.</p>
+          </div>
+          <svg class="scene" viewBox="0 0 560 320" role="img" aria-label="Five passes fan out from one input through a judgement block and rejoin; one result differs and is ringed.">
+            <rect class="node k-source pop" x="24" y="136" width="84" height="48" rx="8" style="--at:.1s"/>
+            <text x="66" y="164" class="mid t0 in" style="--at:.15s">input</text>
+            <rect class="box in" x="150" y="56" width="210" height="208" rx="10" style="--at:.25s;stroke-dasharray:4 4"/>
+            <text x="160" y="50" class="in" style="--at:.3s">Replicate x5</text>
+            <g id="lanes"></g>
+            <g id="cells"></g>
+          </svg>
+        </article>
+
+        <!-- 5: handed over -->
+        <article class="slide" data-dur="6" aria-label="Step 5 of 5">
+          <div class="copy">
+            <span class="n">5 of 5</span>
+            <h4>The answer, with its method</h4>
+            <p>The brief arrives with its data, the flow that produced it and the record of every step, so a colleague can check it and run it again.</p>
+          </div>
+          <svg class="scene" viewBox="0 0 560 320" role="img" aria-label="Three results, brief, data and method, are handed to two people.">
+            <g class="slide-x" style="--at:.1s;--fx:-40px"><rect class="box" x="110" y="50" width="120" height="70" rx="8"/><text x="170" y="90" class="mid t0">brief</text></g>
+            <g class="slide-x" style="--at:.25s;--fx:-40px"><rect class="box" x="110" y="130" width="120" height="70" rx="8"/><text x="170" y="170" class="mid t0">data</text></g>
+            <g class="slide-x" style="--at:.4s;--fx:-40px"><rect class="box" x="110" y="210" width="120" height="70" rx="8"/><text x="170" y="250" class="mid t0">method + record</text></g>
+            <path class="wire k-human draw" pathLength="1" style="--at:1.2s;--d:.8s" d="M230 165 C 300 165, 320 110, 390 110"/>
+            <path class="wire k-human draw" pathLength="1" style="--at:1.4s;--d:.8s" d="M230 165 C 300 165, 320 220, 390 220"/>
+            <g class="pop" style="--at:2.0s"><circle cx="420" cy="100" r="9" class="node k-human"/><path d="M402 132 C 404 116, 436 116, 438 132" class="wire k-human"/><text x="460" y="114" class="t0">you</text></g>
+            <g class="pop" style="--at:2.3s"><circle cx="420" cy="210" r="9" class="node k-human"/><path d="M402 242 C 404 226, 436 226, 438 242" class="wire k-human"/><text x="460" y="224" class="t0">a colleague</text></g>
+          </svg>
+        </article>
+      </div>
+
+      <div class="rail" id="rail" role="tablist" aria-label="Steps"></div>
+      <div class="deck-ctl">
+        <button type="button" class="btn ghost icon" id="prev" aria-label="Previous step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+        <button type="button" class="btn ghost icon" id="next" aria-label="Next step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+        <button type="button" class="btn ghost sm" id="replay">Replay step</button>
+        <span class="hint">Arrow keys move between steps</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  /* ---------- Study 1: angles ---------- */
+  const ANGLES = [
+    {
+      key: "Category",
+      lines: ["Agent harness", "for knowledge work"],
+      lede: "Functionary gives agent work a fixed process. The agent writes the job as a program, a runtime executes it, and every run leaves a record.",
+      story: "Name the category and own it. Readers who already use agent tools place it at once; the lede says what a harness means here.",
+      next: "The walkthrough, then the three mechanisms that make up the harness: program, run record, bounds.",
+      risk: "Harness is insider vocabulary. A reader who has not met the word gets nothing from the headline alone.",
+    },
+    {
+      key: "Reproduce",
+      lines: ["Agent work", "you can check", "and reproduce"],
+      lede: "An agent writes the job as a program built from fixed blocks. A runtime executes it and records every run.",
+      story: "Lead with the outcome the design doc calls the spine: work someone else can trust because they can see how it was done.",
+      next: "The walkthrough as the proof, starting from the agent asked twice.",
+      risk: "Reproduce invites the question of identical output, which the product does not promise. The walkthrough has to answer it.",
+    },
+    {
+      key: "Procedure",
+      lines: ["Turn a prompt", "into a procedure"],
+      lede: "Describe the job once. The agent writes it as a flow, and every later run follows that flow and records each step.",
+      story: "The transformation itself: from a one-off request to a program you keep. It is the arc the walkthrough draws.",
+      next: "The walkthrough, which is this sentence played out step by step.",
+      risk: "A verb phrase, where the voice rules ask for noun-phrase headers. Procedure can read as bureaucratic.",
+    },
+    {
+      key: "Colleague",
+      lines: ["Research you can", "hand to a colleague"],
+      lede: "Each result arrives with its sources, its method and a record of every step, so someone else can check it and run it again.",
+      story: "Start from the person receiving the work, and the moment trust matters: handing it over.",
+      next: "The jobs it is for, then the walkthrough ending on the handover.",
+      risk: "Narrows the reader to research teams, and the mechanism stays out of sight until further down.",
+    },
+    {
+      key: "Mechanical",
+      lines: ["The mechanical parts", "of knowledge work"],
+      lede: "Opening sources, finding passages, copying figures, checking references. An agent writes that work as a program, and every run follows it and leaves a record.",
+      story: "Start from the work itself, the part nobody wants to do by hand, and make the scope modest and believable.",
+      next: "The six jobs, then the walkthrough.",
+      risk: "Modest to the point of small. Says nothing about agents being unreliable, which is the reason to care.",
+    },
+  ];
+  const group = document.getElementById("angles");
+  const h = document.getElementById("mock-h");
+  const under = document.getElementById("mock-under");
+  const lede = document.getElementById("mock-lede");
+  const notes = { story: document.getElementById("note-story"), next: document.getElementById("note-next"), risk: document.getElementById("note-risk") };
+  const buttons = ANGLES.map((a, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = `${a.key}<kbd>${i + 1}</kbd>`;
+    b.addEventListener("click", () => show(i));
+    group.appendChild(b);
+    return b;
+  });
+  function show(i) {
+    const a = ANGLES[i];
+    buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+    h.classList.remove("go");
+    h.setAttribute("aria-label", a.lines.join(" "));
+    h.innerHTML = a.lines.map((l, k) => `<span class="l" aria-hidden="true"><span style="--i:${k}">${l}</span></span>`).join("");
+    lede.textContent = a.lede;
+    notes.story.textContent = a.story;
+    notes.next.textContent = a.next;
+    notes.risk.textContent = a.risk;
+    under.classList.remove("go-fade");
+    void h.offsetWidth;
+    h.classList.add("go");
+    under.classList.add("go-fade");
+  }
+  show(0);
+
+  /* ---------- Study 3: build the generated parts of the scenes ---------- */
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    parent.appendChild(e);
+    return e;
+  };
+  // scattered sources for step 1
+  const dots = document.getElementById("dots1");
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let c = 0; c < 7; c++) for (let r = 0; r < 4; r++) {
+    el("rect", { x: 160 + c * 42 + (rnd() - 0.5) * 22 - 5, y: 60 + r * 62 + (rnd() - 0.5) * 26 - 5, width: 10, height: 10, rx: 2, class: "dot pop", style: `--at:${(0.15 + (c + r) * 0.03).toFixed(2)}s` }, dots);
+  }
+  // run record rows for step 3
+  const rows = document.getElementById("rows");
+  const names = ["oecd-hours.csv", "eurostat-labour.csv", "bls-productivity.csv", "iceland-trial.pdf", "uk-pilot-2023.pdf", "japan-pilot.html", "nz-perpetual.pdf"];
+  names.forEach((n, i) => {
+    const y = 96 + i * 26;
+    const at = (0.5 + i * 0.45).toFixed(2);
+    const failed = i === 4;
+    const g = el("g", { class: "in", style: `--at:${at}s` }, rows);
+    el("text", { x: 62, y, class: "t0" }, g).textContent = n;
+    el("text", { x: 260, y }, g).textContent = failed ? "load failed: 404" : "read";
+    el("rect", { x: 330, y: y - 9, width: failed ? 0 : 60, height: 10, rx: 2, class: `node k-ok grow`, style: `--at:${at}s` }, rows);
+    el("circle", { cx: 494, cy: y - 4, r: 5, class: `solid ${failed ? "k-bad" : "k-ok"} pop`, style: `--at:${(+at + 0.25).toFixed(2)}s` }, rows);
+    if (!failed) el("text", { x: 408, y, class: "in", style: `--at:${(+at + 0.25).toFixed(2)}s` }, rows).textContent = "receipt";
+  });
+  // replicate lanes for step 4
+  const lanes = document.getElementById("lanes");
+  const cells = document.getElementById("cells");
+  for (let j = 0; j < 5; j++) {
+    const y = 96 + j * 32;
+    const wob = (k) => (Math.sin((j + 1) * 1.7 + k) * 10).toFixed(1);
+    const odd = j === 3;
+    el("path", { d: `M108 160 C 130 160, 140 ${y}, 170 ${y} S 230 ${+y + +wob(1)}, 255 ${y} S 320 ${+y + +wob(2)}, 340 ${y} C 370 ${y}, 380 160, 400 160`, class: `wire k-agent draw`, pathLength: 1, style: `--at:${(0.6 + j * 0.2).toFixed(2)}s;--d:1.4s;stroke-opacity:.7` }, lanes);
+    for (let r = 0; r < 4; r++) {
+      const diff = odd && r === 1;
+      el("rect", { x: 420 + r * 26, y: y - 8, width: 20, height: 16, rx: 3, class: `node ${diff ? "k-human" : "k-accent"} pop`, style: `--at:${(2.3 + j * 0.12 + r * 0.05).toFixed(2)}s` }, cells);
+    }
+  }
+  el("rect", { x: 441, y: 96 + 3 * 32 - 12, width: 28, height: 24, rx: 5, class: "ring pop", style: "--at:3.4s" }, cells);
+  el("text", { x: 467, y: 290, class: "mid in", style: "--at:3.5s" }, cells).textContent = "one pass disagrees";
+  const jb = el("g", { class: "pop", style: "--at:.4s" }, lanes);
+  el("rect", { x: 215, y: 140, width: 80, height: 40, rx: 8, class: "node k-block" }, jb);
+  el("text", { x: 255, y: 164, class: "mid t0" }, jb).textContent = "weigh";
+
+  /* ---------- Study 3: the deck ---------- */
+  const deck = document.getElementById("deck");
+  const stage = document.getElementById("stage");
+  const slides = [...stage.querySelectorAll(".slide")];
+  const rail = document.getElementById("rail");
+  const titles = slides.map((s) => s.querySelector("h4").textContent);
+  const HOLD = 2.5; // seconds a finished scene holds before Auto moves on
+  const tabs = titles.map((t, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", "tab");
+    b.innerHTML = `<span class="seg"><i></i></span><span>${i + 1}. ${t}</span>`;
+    b.addEventListener("click", () => { held = false; go(i); });
+    rail.appendChild(b);
+    return b;
+  });
+  let cur = 0;
+  let pace = "auto";
+  let held = false;
+
+  function go(i) {
+    cur = (i + slides.length) % slides.length;
+    slides.forEach((s, j) => {
+      s.classList.toggle("on", j === cur);
+      s.classList.remove("play");
+      s.setAttribute("aria-hidden", String(j !== cur));
+    });
+    tabs.forEach((t, j) => {
+      t.classList.toggle("on", j === cur);
+      t.classList.toggle("done", j < cur);
+      t.classList.toggle("held", held);
+      t.setAttribute("aria-selected", String(j === cur));
+      const bar = t.querySelector("i");
+      bar.style.animation = "none";
+    });
+    void stage.offsetWidth;
+    const s = slides[cur];
+    s.classList.add("play");
+    const dur = Number(s.dataset.dur) + HOLD;
+    const bar = tabs[cur].querySelector("i");
+    bar.style.animation = "";
+    tabs[cur].style.setProperty("--dur", dur + "s");
+  }
+  rail.addEventListener("animationend", (e) => {
+    if (e.animationName !== "fill" || pace !== "auto" || held) return;
+    if (cur < slides.length - 1) go(cur + 1);
+  });
+  // Clicking into the stage holds Auto on the current step.
+  stage.addEventListener("pointerdown", () => {
+    held = true;
+    tabs[cur].classList.add("held");
+  });
+  document.getElementById("prev").addEventListener("click", () => { held = false; go(cur - 1); });
+  document.getElementById("next").addEventListener("click", () => { held = false; go(cur + 1); });
+  document.getElementById("replay").addEventListener("click", () => go(cur));
+  deck.querySelectorAll("[data-pace]").forEach((b) => b.addEventListener("click", () => {
+    pace = b.dataset.pace;
+    deck.classList.toggle("manual", pace === "manual");
+    deck.querySelectorAll("[data-pace]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    held = false;
+    go(cur);
+  }));
+
+  const inView = () => { const r = stage.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+  document.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^[1-5]$/.test(e.key) && !inView()) { show(Number(e.key) - 1); return; }
+    if (!inView()) return;
+    if (e.key === "ArrowRight") { held = false; go(cur + 1); e.preventDefault(); }
+    if (e.key === "ArrowLeft") { held = false; go(cur - 1); e.preventDefault(); }
+  });
+
+  // Start the deck when it first scrolls into view, so the first scene is not missed.
+  let started = false;
+  slides[0].classList.add("on");
+  tabs[0].classList.add("on");
+  new IntersectionObserver(([en]) => {
+    if (en.isIntersecting && !started) { started = true; go(0); }
+  }, { threshold: 0.4 }).observe(stage);
+})();
+</script>

@@ -29,7 +29,7 @@ server. Everything else needs only your ssh key.
 2. **Builds.** `astro check`, then `npm run build`, using the `node_modules`
    already installed.
 3. **Checks the build.** It must have an `index.html` and must not contain
-   the internal pages (`/hero-frame`, `/heroes`; they live in `src/dev-pages/`
+   the internal pages (`/hero-frame`, `/heroes`, `/rounds`; they live in `src/dev-pages/`
    and only the dev server routes them). The commit is written to
    `dist/revision.txt`.
 4. **Uploads** `dist/` and `deploy/remote-install.sh` to the staging folder.

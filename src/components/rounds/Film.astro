@@ -1,0 +1,348 @@
+---
+/**
+ * The film: the hero figure, moved down the page and given chapters.
+ *
+ * `mode="rail"` plays straight through with a progress segment per chapter.
+ * `mode="slides"` shows one chapter at a time, with previous and next, and
+ * advances on its own when a chapter ends.
+ *
+ * It holds on its first frame until it scrolls into view, pauses when it
+ * leaves, and never restarts on its own once the reader has paused it.
+ */
+import FlowHero from "../figures/FlowHero.astro";
+import { chapters } from "../home/content";
+
+interface Props {
+  mode?: "rail" | "slides";
+  title?: string;
+  sub?: string;
+}
+const { mode = "rail", title = "One job, start to finish", sub = "Ninety seconds on how a prompt becomes a flow you can rerun and check." } = Astro.props;
+---
+
+<section class:list={["film", mode]} id="film" data-film data-mode={mode}>
+  <div class="container wide">
+    <div class="head">
+      <div>
+        <h2>{title}</h2>
+        <p>{sub}</p>
+      </div>
+      <div class="ctl">
+        {mode === "slides" && (
+          <button type="button" class="nav" data-prev aria-label="Previous chapter">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+          </button>
+        )}
+        <button type="button" class="play" data-play aria-label="Play the film">Play</button>
+        {mode === "slides" && (
+          <button type="button" class="nav" data-next aria-label="Next chapter">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+          </button>
+        )}
+      </div>
+    </div>
+
+    <div class="screen">
+      <FlowHero />
+    </div>
+
+    <ol class="chapters" aria-label="Chapters">
+      {chapters.map((c, i) => (
+        <li>
+          <button type="button" data-chapter={c.at} data-i={i}>
+            <span class="seg"><span class="p" /></span>
+            <span class="name">{c.title}</span>
+            <span class="line">{c.line}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+    {mode === "slides" && <p class="now" data-now aria-live="polite">{chapters[0].line}</p>}
+  </div>
+</section>
+
+<script>
+  type Hero = { seek: (s: number) => void; play: () => void; pause: () => void };
+
+  function mount(film: HTMLElement) {
+    const stage = film.querySelector<HTMLElement & { hero?: Hero }>("[data-hero-stage]");
+    if (!stage) return;
+    const T = JSON.parse(stage.dataset.moments ?? "{}") as Record<string, number>;
+    const end = Number(stage.dataset.total);
+    const buttons = [...film.querySelectorAll<HTMLButtonElement>("[data-chapter]")];
+    const starts = buttons.map((b) => T[b.dataset.chapter!] ?? 0);
+    const span = (i: number) => [starts[i], starts[i + 1] ?? end] as const;
+    const playBtn = film.querySelector<HTMLButtonElement>("[data-play]")!;
+    const now_ = film.querySelector<HTMLElement>("[data-now]");
+
+    let now = 0;
+    let playing = false;
+    let heldByReader = false;
+    let current = -1;
+
+    const at = (s: number) => {
+      for (let i = starts.length - 1; i >= 0; i--) if (s >= starts[i] - 0.01) return i;
+      return 0;
+    };
+
+    const paint = () => {
+      const i = at(now);
+      buttons.forEach((b, j) => {
+        const [a, z] = span(j);
+        const p = Math.min(1, Math.max(0, (now - a) / (z - a)));
+        b.style.setProperty("--p", String(j < i ? 1 : j > i ? 0 : p));
+        b.classList.toggle("on", j === i);
+        b.setAttribute("aria-current", j === i ? "step" : "false");
+      });
+      if (i !== current) {
+        current = i;
+        if (now_) {
+          now_.classList.remove("in");
+          void now_.offsetWidth;
+          now_.textContent = buttons[i].querySelector(".line")!.textContent;
+          now_.classList.add("in");
+        }
+      }
+      const text = playing ? "Pause" : now >= end - 0.05 ? "Replay" : "Play";
+      playBtn.textContent = text;
+      playBtn.setAttribute("aria-label", `${text} the film`);
+    };
+
+    // Wait for the figure's own script to hand over its controls.
+    const ready = (fn: (h: Hero) => void, tries = 0) => {
+      if (stage.hero) return fn(stage.hero);
+      if (tries > 120) return;
+      requestAnimationFrame(() => ready(fn, tries + 1));
+    };
+
+    ready((hero) => {
+      stage.addEventListener("herotime", (e) => {
+        const d = (e as CustomEvent).detail as { now: number; playing: boolean };
+        now = d.now / 1000;
+        playing = d.playing;
+        paint();
+      });
+
+      const go = (i: number) => {
+        const j = (i + starts.length) % starts.length;
+        heldByReader = false;
+        hero.seek(starts[j]);
+        hero.play();
+      };
+      buttons.forEach((b, i) => b.addEventListener("click", () => go(i)));
+      film.querySelector("[data-prev]")?.addEventListener("click", () => go(at(now) - 1));
+      film.querySelector("[data-next]")?.addEventListener("click", () => go(at(now) + 1));
+      playBtn.addEventListener("click", () => {
+        if (playing) {
+          heldByReader = true;
+          hero.pause();
+        } else {
+          heldByReader = false;
+          hero.play();
+        }
+      });
+
+      new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting) {
+            if (!heldByReader && !playing && now < end - 0.05) hero.play();
+          } else if (playing) {
+            hero.pause();
+          }
+        },
+        { threshold: 0.45 },
+      ).observe(stage);
+
+      paint();
+    });
+
+    // Without motion the figure shows its last frame; the chapters become a plain list.
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      film.classList.add("still");
+      playBtn.hidden = true;
+    }
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-film]").forEach(mount);
+</script>
+
+<style>
+  .film {
+    padding-block: clamp(4rem, 3rem + 5vw, 7rem);
+    border-top: 1px solid var(--border-0);
+    background: color-mix(in srgb, var(--bg-0) 72%, #000);
+  }
+  .head {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: var(--s-24);
+    margin-bottom: var(--s-24);
+  }
+  .head h2 {
+    font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.1rem);
+    letter-spacing: -0.02em;
+  }
+  .head p {
+    margin-top: var(--s-8);
+    color: var(--fg-2);
+    max-width: 40rem;
+  }
+  .ctl {
+    display: flex;
+    gap: var(--s-8);
+    flex-shrink: 0;
+  }
+  .ctl button {
+    height: 2.25rem;
+    border: 1px solid var(--border-1);
+    border-radius: var(--r-6);
+    background: var(--bg-1);
+    color: var(--fg-1);
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    cursor: pointer;
+    transition: border-color var(--t-fast), color var(--t-fast), background var(--t-fast);
+  }
+  .ctl button:hover {
+    border-color: var(--accent);
+    color: var(--fg-0);
+  }
+  .ctl .play {
+    min-width: 5.5rem;
+    padding-inline: var(--s-12);
+  }
+  .ctl .nav {
+    width: 2.25rem;
+    display: grid;
+    place-items: center;
+  }
+  .ctl svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ctl button:focus-visible,
+  .chapters button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .screen {
+    border: 1px solid var(--border-0);
+    border-radius: 12px;
+    overflow: hidden;
+    background-color: var(--bg-1);
+    background-image:
+      linear-gradient(var(--canvas-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--canvas-grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+    padding: clamp(0.5rem, 0.2rem + 1vw, 1.25rem);
+  }
+  .screen :global(.plate .ground) {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    padding: 0;
+  }
+  /* The chapters below replace the figure's own scrubber. */
+  .screen :global(.fh .bar) {
+    display: none;
+  }
+
+  /* Rail: every chapter at once, a segment each. */
+  .chapters {
+    list-style: none;
+    margin: var(--s-16) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: var(--s-8);
+  }
+  .chapters button {
+    all: unset;
+    box-sizing: border-box;
+    width: 100%;
+    display: grid;
+    gap: var(--s-8);
+    padding-block: var(--s-4) var(--s-8);
+    cursor: pointer;
+    border-radius: var(--r-4);
+  }
+  .seg {
+    position: relative;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--border-0);
+    overflow: hidden;
+  }
+  .seg .p {
+    position: absolute;
+    inset: 0;
+    transform-origin: left;
+    transform: scaleX(var(--p, 0));
+    background: var(--accent);
+  }
+  .name {
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    color: var(--fg-3);
+    transition: color var(--t-medium);
+  }
+  .chapters button:hover .name {
+    color: var(--fg-1);
+  }
+  .chapters button.on .name {
+    color: var(--fg-0);
+  }
+  .line {
+    display: none;
+  }
+
+  /* Slides: the same segments on top, the current chapter's sentence large beneath. */
+  .now {
+    margin-top: var(--s-20);
+    max-width: 46rem;
+    min-height: 3.2em;
+    font-size: clamp(1.125rem, 1rem + 0.6vw, 1.4rem);
+    color: var(--fg-0);
+    line-height: 1.4;
+    letter-spacing: -0.01em;
+  }
+  .now.in {
+    animation: now-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @keyframes now-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  /* The large chapter sentence stands in for the figure's own subtitles. */
+  .slides .screen :global(.fh .caps) {
+    display: none;
+  }
+
+  .still .seg .p {
+    transform: scaleX(1);
+  }
+
+  @media (max-width: 860px) {
+    .head {
+      flex-direction: column;
+      align-items: start;
+    }
+    .chapters {
+      grid-template-columns: repeat(4, 1fr);
+      row-gap: var(--s-12);
+    }
+  }
+</style>

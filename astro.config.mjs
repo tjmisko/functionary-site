@@ -15,6 +15,14 @@ const devPages = () => ({
       if (command !== "dev") return;
       injectRoute({ pattern: "/hero-frame", entrypoint: "./src/dev-pages/hero-frame.astro" });
       injectRoute({ pattern: "/heroes", entrypoint: "./src/dev-pages/heroes.astro" });
+      // Earlier home page design rounds, kept for reference.
+      injectRoute({ pattern: "/rounds", entrypoint: "./src/dev-pages/rounds/index.astro" });
+      for (const round of ["a", "b", "c", "r3"]) {
+        injectRoute({
+          pattern: `/rounds/${round}`,
+          entrypoint: `./src/dev-pages/rounds/${round}.astro`,
+        });
+      }
     },
   },
 });

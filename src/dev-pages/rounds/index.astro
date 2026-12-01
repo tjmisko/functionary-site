@@ -1,0 +1,100 @@
+---
+/** Round 1 index: three ways the home page could flow. Review aid, not part of the site. */
+import BaseLayout from "../../layouts/BaseLayout.astro";
+
+const rounds = [
+  {
+    id: "a",
+    name: "A Statement",
+    order: ["Claim", "Film", "Three mechanisms", "Jobs", "Download"],
+    note: "A very large headline and nothing else on the first screen. The film comes second, as the proof. Closest to herdr.",
+  },
+  {
+    id: "b",
+    name: "B Contrast",
+    order: ["Claim with agent-vs-flow figure", "Mechanisms strip", "Jobs rail", "Film", "Download"],
+    note: "The first screen shows the problem: one job done twice. The film moves further down, for readers who want the whole story.",
+  },
+  {
+    id: "c",
+    name: "C Manual",
+    order: ["Status + mono statement", "The argument in prose", "Film as slideshow", "Jobs list", "Install cards"],
+    note: "Machine voice throughout, centred. The film plays one chapter at a time, with previous and next. Closest to omarchy.",
+  },
+];
+---
+
+<BaseLayout title="Round 1. Functionary">
+  <section>
+    <div class="container">
+      <h1>Round 1: how the home page flows</h1>
+      <p class="sub">
+        Three directions. All of them keep the product's palette and type and
+        move the current hero into a film section. Pick one direction, or
+        pieces from several, for round 2.
+      </p>
+      <ol>
+        {rounds.map((r) => (
+          <li>
+            <a href={`/rounds/${r.id}`}>
+              <h2>{r.name}</h2>
+              <p class="order">{r.order.join(", then ")}</p>
+              <p>{r.note}</p>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  section {
+    padding-block: clamp(4rem, 3rem + 5vw, 7rem);
+  }
+  .sub {
+    margin-top: var(--s-12);
+    max-width: 40rem;
+    color: var(--fg-2);
+  }
+  ol {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-40) 0 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--s-16);
+  }
+  a {
+    display: block;
+    height: 100%;
+    padding: var(--s-24);
+    border: 1px solid var(--border-0);
+    border-radius: 10px;
+    background: var(--bg-1);
+    transition: border-color var(--t-medium);
+  }
+  a:hover {
+    border-color: var(--accent);
+  }
+  h2 {
+    font-size: 1.125rem;
+  }
+  .order {
+    margin-top: var(--s-12);
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    color: var(--accent-strong);
+    line-height: 1.6;
+  }
+  a p:last-child {
+    margin-top: var(--s-12);
+    font-size: var(--ms-small);
+    color: var(--fg-2);
+  }
+  @media (max-width: 860px) {
+    ol {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
