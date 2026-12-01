@@ -900,7 +900,7 @@ const at = (x: number, y: number) => `left:${((x / W) * 100).toFixed(3)}%; top:$
 
 <figure class="plate fh">
   <style is:inline set:html={css}></style>
-  <div data-hero-stage data-total={T.end} data-beats={JSON.stringify(captions.map((c) => [c.t, c.out ?? T.end]))} data-beat-times={captions.slice(1).map((c) => c.t).join(",")}>
+  <div data-hero-stage data-total={T.end} data-moments={JSON.stringify(T)} data-beats={JSON.stringify(captions.map((c) => [c.t, c.out ?? T.end]))} data-beat-times={captions.slice(1).map((c) => c.t).join(",")}>
     <div class="ground scroll">
       <div class="frame" style={`--dz:${DZ}cqw; --reps:${REPS}`}>
         <div class="viewport">
@@ -1405,11 +1405,15 @@ const at = (x: number, y: number) => `left:${((x / W) * 100).toFixed(3)}%; top:$
       }
       now = to;
       scrub.value = String(to / 1000);
+      tell();
     };
+    // A host (the film section) follows the clock through this event.
+    const tell = () => stage.dispatchEvent(new CustomEvent("herotime", { detail: { now, total, playing } }));
     const label = () => {
       const text = playing ? "Pause" : now >= total ? "Replay" : "Play";
       toggle.textContent = text;
       toggle.setAttribute("aria-label", `${text} the animation`);
+      tell();
     };
     const frame = (stamp: number) => {
       if (!playing) return;
@@ -1523,6 +1527,9 @@ const at = (x: number, y: number) => `left:${((x / W) * 100).toFixed(3)}%; top:$
     seek(0, true);
     if (frozen != null) {
       seek(Number(frozen) * 1000, true);
+      label();
+    } else if (stage.closest("[data-film]")) {
+      // Inside a film section: hold on the first frame; the film starts it when it comes into view.
       label();
     } else {
       play();

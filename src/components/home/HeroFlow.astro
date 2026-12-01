@@ -1,0 +1,916 @@
+---
+/**
+ * The hero workbench: a plan in text becomes a flow, and its flow.rs is
+ * written beside it, then the flow runs once.
+ *
+ * 1. A chat-style plan, five sentences, over the canvas.
+ * 2. Each sentence lights up; its nodes appear on the canvas and the lines of
+ *    flow.rs that declare them are written in the source pane.
+ * 3. The wires draw, turn the executed colour as the run passes, and the run
+ *    record fills in, one cell per source, one failed source kept.
+ *
+ * The flow is composed the way the product's authoring agent composes flows
+ * (functionary-agent-docs METHOD: a list of sources is a table and is mapped
+ * over; per-item work goes in the Map body; joins and writes outside it) and
+ * uses real block names. The flow.rs follows the product's flow language;
+ * constant and struct names are the example's own. It has not been run
+ * through the checker.
+ *
+ * Nodes follow the app's canvas card language: web/src/canvas/cards/
+ * ir-card-style.css, cards/jigFrame.css, nodeFaces/jigs/jigs.css,
+ * cards/nodeIcons.tsx, and bezier.ts for the wires. The canvas is laid out at
+ * 1260 x 400 and scaled to fit its pane, so the wires are computed from the
+ * laid-out nodes.
+ *
+ * Plays once on load and holds; Replay runs it again. Under reduced motion
+ * only the finished state is shown.
+ */
+
+// ---------------------------------------------------------------- timeline
+const STEP = (i: number) => 1.3 + i * 0.5; // each plan sentence lights and becomes its nodes
+const PLAN_END = 4.0;
+const WIRES = 4.05;
+const RUN = 4.8;
+const sec = (n: number) => `${n.toFixed(2)}s`;
+
+// ---------------------------------------------------------------- the plan
+const plan = [
+  { text: "Take the reading list: one row per paper, report or article.", c: "var(--cat-source)" },
+  { text: "For each source, fetch it and pull out what it finds about output per hour, with a quote.", c: "var(--cat-extraction)" },
+  { text: "Keep a finding only if its quote appears in the source.", c: "var(--cat-human)" },
+  { text: "Join the findings with OECD productivity figures by country.", c: "var(--cat-transformation)" },
+  { text: "Draft the brief from the verified findings and save it.", c: "var(--cat-synthesis)" },
+];
+
+// ---------------------------------------------------------------- the canvas
+const icons: Record<string, string> = {
+  table: "M2 3h12v10H2zM2 6.5h12M2 10h12M6 3v10",
+  doc: "M4 2h5l3 3v9H4zM9 2v3h3M6 8.5h4M6 11h4",
+  write: "M8 2v8M5 7l3 3 3-3M3 13h10",
+  swap: "M2 6h11l-3-3M14 10H3l3 3",
+  filter: "M2 3h12L9.5 8.5V13l-3-1.5v-3z",
+  sum: "M3 4h10M3 8h7M3 12h4",
+};
+type Node = {
+  id: string;
+  kind: "table" | "source" | "block" | "transform" | "gate" | "egress" | "param";
+  x: number;
+  y: number;
+  w?: number;
+  title: string;
+  icon?: string;
+  color?: string;
+  model?: boolean;
+  rows?: string[];
+  cols?: string[];
+  cells?: string[][];
+  foot?: string;
+  step: number;
+};
+const nodes: Node[] = [
+  { id: "reading", kind: "table", x: 8, y: 34, w: 168, title: "Reading list", icon: "table", color: "var(--cat-source)", cols: ["source_id", "country", "url"], cells: [["s01", "IS", "gov.is/…"], ["s02", "UK", "autonomy…"], ["s03", "ES", "valencia…"]], foot: "24 rows", step: 0 },
+  { id: "oecd", kind: "table", x: 8, y: 262, w: 168, title: "OECD productivity", icon: "table", color: "var(--cat-source)", cols: ["country", "output_per_hour"], cells: [["IS", "71.2"], ["UK", "64.8"]], foot: "38 rows", step: 3 },
+  { id: "param", kind: "param", x: 226, y: 117, title: "row", step: 1 },
+  { id: "fetch", kind: "source", x: 282, y: 100, w: 114, title: "Fetch page", icon: "doc", color: "var(--cat-source)", rows: ["row.url"], step: 1 },
+  { id: "format", kind: "transform", x: 414, y: 115, title: "Format", icon: "swap", step: 1 },
+  { id: "model", kind: "block", x: 508, y: 100, w: 160, title: "Extract finding", icon: "sum", color: "var(--cat-extraction)", model: true, rows: ["→ Finding"], step: 1 },
+  { id: "check", kind: "gate", x: 686, y: 111, w: 110, title: "CheckQuote", step: 2 },
+  { id: "join", kind: "transform", x: 852, y: 178, title: "Join", icon: "swap", step: 3 },
+  { id: "filter", kind: "transform", x: 932, y: 178, title: "Filter", icon: "filter", step: 2 },
+  { id: "draft", kind: "block", x: 1022, y: 163, w: 130, title: "Draft brief", icon: "sum", color: "var(--cat-synthesis)", model: true, rows: ["→ text"], step: 4 },
+  { id: "write", kind: "egress", x: 1168, y: 163, w: 84, title: "Write", icon: "write", color: "var(--cat-action)", rows: ["brief.md"], step: 4 },
+];
+const MAP = { x: 196, y: 34, w: 630, h: 196, step: 1 };
+const edges = [
+  ["reading", "map-in"],
+  ["param", "fetch"],
+  ["fetch", "format"],
+  ["format", "model"],
+  ["model", "check"],
+  ["check", "map-out"],
+  ["map-out", "join"],
+  ["oecd", "join"],
+  ["join", "filter"],
+  ["filter", "draft"],
+  ["draft", "write"],
+];
+const CELLS = 24;
+const FAILED = 9;
+
+// ---------------------------------------------------------------- flow.rs
+// Each line names the plan step that writes it; the struct declarations come last.
+const src: [string, number][] = [
+  ["fn read_source(row: Reading) -> Evidence {", 1],
+  ["    let page = UrlSource::new(FETCH).input(row.url);", 1],
+  ["    let plain = Format::new(PLAIN_TEXT).input(page.document);", 1],
+  ["    let finding = Model::<Finding>::new(EXTRACT_FINDING).input(plain.text);", 1],
+  ["    let found = CheckQuote::new(QUOTE_IN_SOURCE).input(finding.quote).source(plain.text);", 2],
+  ["    Evidence {", 1],
+  ["        source_id: row.source_id,", 1],
+  ["        country: row.country,", 1],
+  ["        direction: finding.direction,", 1],
+  ["        quote: finding.quote,", 1],
+  ["        quote_found: found.bool,", 2],
+  ["    }", 1],
+  ["}", 1],
+  ["", 0],
+  ["fn flow() {", 0],
+  ["    let sources: Table<Reading> = TableSource::new(READING_LIST).table;", 0],
+  ["    let evidence = Map::new(PER_SOURCE).over(sources).map(read_source);", 1],
+  ["    let productivity: Table<Productivity> = TableSource::new(OECD_PRODUCTIVITY).table;", 3],
+  ["    let weighed: Table<Weighed> = Join::new(BY_COUNTRY).left(evidence.table).right(productivity).table;", 3],
+  ["    let verified = Filter::new(QUOTE_VERIFIED).input(weighed);", 2],
+  ["    let brief = Draft::new(BRIEF).input(verified.table);", 4],
+  ["    let saved = Write::new(BRIEF_FILE).input(brief.text);", 4],
+  ["}", 0],
+  ["", 5],
+  ["enum Direction { Raises, Lowers, NoChange, Unclear }", 5],
+  ["struct Reading { source_id: String, country: String, url: String }", 5],
+  ["struct Finding { direction: Result<Direction>, quote: Result<String> }", 5],
+  ["struct Productivity { country: String, output_per_hour: String }", 5],
+  ["struct Evidence {", 5],
+  ["    source_id: String,", 5],
+  ["    country: String,", 5],
+  ["    direction: Result<Direction>,", 5],
+  ["    quote: Result<String>,", 5],
+  ["    quote_found: Result<bool>,", 5],
+  ["}", 5],
+];
+const blockColor: Record<string, string> = {
+  TableSource: "var(--cat-source)",
+  UrlSource: "var(--cat-source)",
+  Map: "#eb9e40",
+  Format: "var(--cat-transformation)",
+  Join: "var(--cat-transformation)",
+  Filter: "var(--cat-transformation)",
+  Model: "var(--cat-extraction)",
+  CheckQuote: "var(--cat-human)",
+  Draft: "var(--cat-synthesis)",
+  Write: "var(--cat-action)",
+};
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** A small highlighter for the flow subset: keywords, block names in their kind colour, constants, types. */
+function highlight(line: string): string {
+  return esc(line).replace(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g, (w) => {
+    if (["fn", "let", "struct", "enum"].includes(w)) return `<span class="kw">${w}</span>`;
+    if (blockColor[w]) return `<span class="blk" style="color:${blockColor[w]}">${w}</span>`;
+    if (/^[A-Z][A-Z0-9_]+$/.test(w)) return `<span class="cst">${w}</span>`;
+    if (/^[A-Z]/.test(w)) return `<span class="ty">${w}</span>`;
+    return w;
+  });
+}
+const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1);
+---
+
+<figure class="wb" data-hero-flow aria-label="A five-sentence research plan written as text turns into a flow on the canvas, while its flow.rs source is written beside it. The flow reads a reading list table and maps over it: for each source it fetches the page, formats it as text, extracts a finding with a model and checks the quote against the source. The results are joined by country with an OECD productivity table, filtered to verified findings, drafted into a brief and written to a file. The flow then runs once; its record shows 23 sources read and one failed and kept.">
+  <div class="pane canvas-pane">
+    <div class="bar">
+      <span class="mode" aria-hidden="true"><span class="m-text">Plan in text</span><span class="m-flow">research-brief, as a flow</span></span>
+      <button type="button" class="replay" data-replay>Replay</button>
+    </div>
+    <div class="viewport" data-viewport>
+      <div class="stage" data-stage>
+        <svg class="wires" width="1260" height="400" aria-hidden="true">
+          {edges.map(([a, z], i) => (
+            <path data-edge={`${a}>${z}`} class="edge" pathLength="1" style={`--at:${sec(WIRES + i * 0.05)}; --run:${sec(RUN + 0.15 + i * 0.09)}`} />
+          ))}
+        </svg>
+
+        <!-- the Map jig: amber rails and funnel brackets around its body -->
+        <div class="map" style={`left:${MAP.x}px; top:${MAP.y}px; width:${MAP.w}px; height:${MAP.h}px; --at:${sec(STEP(MAP.step) - 0.05)}`}>
+          <div class="map-body"></div>
+          <div class="bracket in" data-node="map-in"><span class="port in" /></div>
+          <div class="bracket out" data-node="map-out"><span class="port out" /></div>
+          <div class="map-head">
+            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d={icons.table} /></svg>
+            <span class="jg-title">Map</span>
+            <span class="jg-rule">each row</span>
+            <span class="jg-name">read_source</span>
+          </div>
+        </div>
+
+        {nodes.map((n) => (
+          <div
+            class:list={["node", `kind-${n.kind}`]}
+            data-node={n.id}
+            style={`left:${n.x}px; top:${n.y}px; ${n.w ? `width:${n.w}px;` : ""} ${n.color ? `--node-color:${n.color};` : ""} --at:${sec(STEP(n.step))}`}
+          >
+            {n.kind === "transform" ? (
+              <div class="pill">
+                <svg class="ico teal" viewBox="0 0 16 16" aria-hidden="true"><path d={icons[n.icon!]} /></svg>
+                <span>{n.title}</span>
+              </div>
+            ) : n.kind === "param" ? (
+              <div class="term">{n.title}</div>
+            ) : n.kind === "gate" ? (
+              <div class="gate-head">{n.title}</div>
+            ) : (
+              <>
+                <div class="head">
+                  {n.icon && <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d={icons[n.icon]} /></svg>}
+                  <span class="title">{n.title}</span>
+                  {n.model && <span class="model" title="Calls a model" />}
+                </div>
+                {n.cols && (
+                  <div class="grid" style={`grid-template-columns: repeat(${n.cols.length}, minmax(0, 1fr))`}>
+                    {n.cols.map((c) => <span class="th">{c}</span>)}
+                    {n.cells!.flatMap((r) => r.map((c) => <span class="td">{c}</span>))}
+                  </div>
+                )}
+                {n.foot && <div class="foot">{n.foot}</div>}
+                {n.rows && (
+                  <div class="body">
+                    {n.rows.map((r) => <span class="row">{r}</span>)}
+                  </div>
+                )}
+              </>
+            )}
+            {!["table", "param"].includes(n.kind) && <span class="port in" />}
+            {n.kind !== "egress" && <span class="port out" />}
+          </div>
+        ))}
+
+        <div class="plan" aria-hidden="true">
+          <div class="bubble">
+            {plan.map((p, i) => (
+              <p style={`--c:${p.c}; --in:${sec(0.25 + i * 0.07)}; --at:${sec(STEP(i))}`}>{p.text}</p>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="record" style={`--at:${sec(RUN)}`}>
+      <div class="rec-head">
+        <span>run record</span>
+        <span>23 read, 1 failed and kept</span>
+      </div>
+      <div class="cells">
+        {Array.from({ length: CELLS }, (_, i) => (
+          <span class:list={["cell", { failed: i === FAILED }]} style={`--at:${sec(RUN + 0.3 + i * 0.035)}`} />
+        ))}
+      </div>
+    </div>
+  </div>
+
+  <div class="pane code-pane">
+    <div class="bar">
+      <span class="file">flow.rs</span>
+      <span class="rev">written by the agent</span>
+    </div>
+    <pre class="code" tabindex="0" aria-label="flow.rs"><code>{src.map(([line, step], i) => (
+      <span class="ln" style={`--at:${sec(codeAt(step) + (i % 6) * 0.02)}`}><span class="no">{i + 1}</span><span class="tx" set:html={highlight(line) || " "} /></span>
+    ))}</code></pre>
+  </div>
+</figure>
+
+<script>
+  /** The canvas's bezier (web/src/canvas/bezier.ts): horizontal handles, at least 50 out. */
+  function bezier(sx: number, sy: number, dx: number, dy: number) {
+    const off = Math.max(Math.abs(dx - sx) * 0.5, 50);
+    return `M ${sx} ${sy} C ${sx + off} ${sy}, ${dx - off} ${dy}, ${dx} ${dy}`;
+  }
+  // A node's position in stage pixels, whether it sits on the stage or inside the Map.
+  function box(stage: HTMLElement, el: HTMLElement) {
+    let x = 0;
+    let y = 0;
+    let e: HTMLElement | null = el;
+    while (e && e !== stage) {
+      x += e.offsetLeft;
+      y += e.offsetTop;
+      e = e.offsetParent as HTMLElement | null;
+    }
+    return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+  }
+
+  function mount(fig: HTMLElement) {
+    const viewport = fig.querySelector<HTMLElement>("[data-viewport]")!;
+    const stage = fig.querySelector<HTMLElement>("[data-stage]")!;
+    const W = 1260;
+    const H = 400;
+
+    const fit = () => {
+      const k = viewport.clientWidth / W;
+      stage.style.transform = `scale(${k})`;
+      viewport.style.height = `${H * k}px`;
+    };
+    const wire = () => {
+      stage.querySelectorAll<SVGPathElement>("[data-edge]").forEach((p) => {
+        const [a, z] = p.dataset.edge!.split(">");
+        const A = box(stage, stage.querySelector<HTMLElement>(`[data-node="${a}"]`)!);
+        const Z = box(stage, stage.querySelector<HTMLElement>(`[data-node="${z}"]`)!);
+        p.setAttribute("d", bezier(A.x + A.w, A.y + A.h / 2, Z.x, Z.y + Z.h / 2));
+      });
+    };
+
+    fit();
+    wire();
+    new ResizeObserver(fit).observe(viewport);
+    document.fonts?.ready.then(wire);
+
+    fig.querySelector("[data-replay]")!.addEventListener("click", () => {
+      fig.classList.remove("play");
+      void fig.offsetWidth;
+      fig.classList.add("play");
+    });
+    fig.classList.add("play");
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-hero-flow]").forEach(mount);
+</script>
+
+<style>
+  .wb {
+    margin: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+    border: 1px solid var(--border-0);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--bg-1);
+    box-shadow: 0 40px 90px -50px rgba(0, 0, 0, 0.9);
+  }
+  .pane {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .canvas-pane {
+    background-color: var(--bg-0);
+    background-image:
+      linear-gradient(var(--canvas-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--canvas-grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  /* The source pane takes the canvas pane's height and scrolls inside it. */
+  .code-pane {
+    contain: size;
+    border-left: 1px solid var(--border-0);
+    background: var(--bg-1);
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-12);
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--border-0);
+    background: var(--bg-1);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--fg-1);
+  }
+  .mode {
+    position: relative;
+  }
+  .m-flow {
+    position: absolute;
+    left: 0;
+    top: 0;
+    white-space: nowrap;
+  }
+  .m-text {
+    opacity: 0;
+  }
+  .file {
+    color: var(--fg-0);
+  }
+  .rev {
+    color: var(--fg-3);
+  }
+  .replay {
+    border: 1px solid var(--border-1);
+    border-radius: var(--r-6);
+    background: none;
+    color: var(--fg-2);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 0.2rem 0.65rem;
+    cursor: pointer;
+    transition: color var(--t-fast), border-color var(--t-fast);
+  }
+  .replay:hover {
+    color: var(--fg-0);
+    border-color: var(--accent);
+  }
+  .replay:focus-visible,
+  .code:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .viewport {
+    position: relative;
+    height: 400px;
+    margin-top: 0.75rem;
+  }
+  .stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1260px;
+    height: 400px;
+    transform-origin: 0 0;
+  }
+  .wires {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    z-index: 1;
+  }
+  .edge {
+    fill: none;
+    stroke: rgba(106, 166, 129, 0.95);
+    stroke-width: 2;
+  }
+
+  .ico {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ico.teal {
+    color: var(--cat-transformation);
+  }
+
+  /* ---- Map jig (cards/jigFrame.css) ---- */
+  .map {
+    position: absolute;
+    z-index: 0;
+  }
+  .map-body {
+    position: absolute;
+    inset: 0 24px;
+    border-block: 1.5px solid color-mix(in srgb, #eb9e40 60%, transparent);
+    background: color-mix(in srgb, #eb9e40 5%, transparent);
+  }
+  .bracket {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 24px;
+  }
+  .bracket::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, #eb9e40 30%, transparent);
+  }
+  .bracket.in {
+    left: 0;
+  }
+  .bracket.in::before {
+    clip-path: polygon(0 0, 100% 18px, 100% calc(100% - 18px), 0 100%);
+  }
+  .bracket.out {
+    right: 0;
+  }
+  .bracket.out::before {
+    clip-path: polygon(0 18px, 100% 0, 100% 100%, 0 calc(100% - 18px));
+  }
+  .map-head {
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    top: 0;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    color: #e8bd68;
+  }
+  .map-head .ico {
+    width: 13px;
+    height: 13px;
+  }
+  .jg-title {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .jg-rule {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: color-mix(in srgb, #eb9e40 70%, var(--fg-1));
+  }
+  .jg-name {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--fg-2);
+  }
+
+  /* ---- cards (cards/ir-card-style.css) ---- */
+  .node {
+    position: absolute;
+    z-index: 2;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 11px;
+    background: var(--bg-2);
+    font-size: var(--fs-12);
+    color: var(--fg-1);
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px;
+    border-radius: 10px 10px 0 0;
+    background: var(--node-color);
+    color: #fff;
+  }
+  .title {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .model {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
+  }
+  .body {
+    display: grid;
+    gap: 2px;
+    padding: 6px 10px 8px;
+  }
+  .row {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--fg-1);
+    white-space: nowrap;
+  }
+  /* sources, tables and writes: square, outlined in their colour */
+  .kind-source,
+  .kind-table,
+  .kind-egress {
+    border: 1px solid color-mix(in srgb, var(--node-color) 75%, transparent);
+    border-radius: 2px;
+  }
+  .kind-table {
+    border-width: 1.5px;
+  }
+  .kind-source .head,
+  .kind-table .head,
+  .kind-egress .head {
+    border-radius: 1px 1px 0 0;
+  }
+  /* a table shows its grid (sources/TableSourceFace) */
+  .grid {
+    display: grid;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+  }
+  .th,
+  .td {
+    padding: 3px 6px;
+    border-right: 1px solid var(--border-1);
+    border-bottom: 1px solid var(--border-1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .th {
+    background: var(--bg-3);
+    color: var(--fg-0);
+    font-weight: 600;
+  }
+  .td {
+    color: var(--fg-1);
+  }
+  .foot {
+    padding: 4px 9px 5px;
+    background: var(--bg-1);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--fg-2);
+  }
+  /* transform: a one-line grey pill, teal icon and the verb */
+  .kind-transform {
+    border: 1px solid var(--border-1);
+    border-radius: 999px;
+    background: var(--bg-3);
+  }
+  .pill {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 16px 6px 12px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--fg-0);
+    white-space: nowrap;
+  }
+  /* jig body terminal: a dashed pill */
+  .kind-param {
+    border: 1px dashed var(--border-1);
+    border-radius: 999px;
+    background: var(--bg-1);
+  }
+  .term {
+    padding: 3px 12px;
+    font-size: 12px;
+    color: var(--fg-2);
+  }
+  /* gate: a hexagon outline the wire passes through, title in the human colour */
+  .kind-gate {
+    --hex: 15px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    isolation: isolate;
+  }
+  .kind-gate::before,
+  .kind-gate::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+  }
+  .kind-gate::before {
+    inset: 0;
+    background: var(--cat-human);
+    clip-path: polygon(var(--hex) 0, calc(100% - var(--hex)) 0, 100% 50%, calc(100% - var(--hex)) 100%, var(--hex) 100%, 0 50%);
+  }
+  .kind-gate::after {
+    inset: 1.5px;
+    background: var(--bg-2);
+    clip-path: polygon(calc(var(--hex) - 1px) 0, calc(100% - var(--hex) + 1px) 0, 100% 50%, calc(100% - var(--hex) + 1px) 100%, calc(var(--hex) - 1px) 100%, 0 50%);
+  }
+  .gate-head {
+    padding: 8px 20px 8px;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--cat-human);
+  }
+  /* ports (.functionary-port) */
+  .port {
+    position: absolute;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    background: rgba(28, 33, 40, 0.95);
+    transform: translateY(-50%);
+    z-index: 3;
+  }
+  .port.in {
+    left: -6px;
+  }
+  .port.out {
+    right: -6px;
+  }
+
+  /* ---- the plan in text ---- */
+  .plan {
+    position: absolute;
+    left: 150px;
+    right: 150px;
+    top: 40px;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .bubble {
+    padding: 22px 28px;
+    border: 1px solid var(--border-1);
+    border-radius: 14px 14px 14px 4px;
+    background: var(--bg-1);
+    box-shadow: var(--shadow-xl);
+  }
+  .bubble p {
+    font-size: 19px;
+    line-height: 1.55;
+    color: var(--fg-1);
+    padding: 4px 10px;
+    margin: 0 -10px;
+    border-radius: 6px;
+  }
+
+  /* ---- the run record ---- */
+  .record {
+    margin-top: auto;
+    padding: 0.75rem 1rem 1rem;
+  }
+  .rec-head {
+    display: flex;
+    justify-content: space-between;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--border-1);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--fg-2);
+  }
+  .cells {
+    margin-top: 0.55rem;
+    display: grid;
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .cell {
+    height: 14px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--success) 60%, var(--bg-2));
+  }
+  .cell.failed {
+    background: var(--danger);
+  }
+
+  /* ---- flow.rs: wraps long lines under their indent rather than scrolling sideways ---- */
+  .code {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0.8rem 0;
+    overflow: auto;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--fg-1);
+  }
+  .code code {
+    display: block;
+  }
+  .ln {
+    display: flex;
+    padding-right: 1rem;
+  }
+  .no {
+    flex: none;
+    width: 2.8rem;
+    padding-right: 1rem;
+    text-align: right;
+    color: var(--fg-3);
+    user-select: none;
+  }
+  .tx {
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .code :global(.kw) {
+    color: var(--accent-strong);
+  }
+  .code :global(.blk) {
+    font-weight: 600;
+  }
+  .code :global(.cst) {
+    color: var(--fg-2);
+  }
+  .code :global(.ty) {
+    color: #e8bd68;
+  }
+
+  /* ================= the sequence ================= */
+  /* The resting styles above are the last frame; .play runs the sequence from the top. */
+  @media (prefers-reduced-motion: no-preference) {
+    .play .bubble p {
+      animation:
+        wb-line-in 0.35s var(--in) ease both,
+        wb-line-lit 0.45s var(--at) ease both;
+    }
+    .play .plan {
+      animation: wb-plan 4.05s 0s linear both;
+    }
+    .play .m-text {
+      animation: wb-hide 4.05s 0s linear both;
+    }
+    .play .m-flow {
+      animation: wb-fade 0.3s 3.8s ease both;
+    }
+    .play .node,
+    .play .map {
+      animation: wb-node 0.55s var(--at) cubic-bezier(0.2, 0.75, 0.15, 1) both;
+    }
+    .play .ln {
+      animation: wb-write 0.5s var(--at) ease both;
+    }
+    .play .edge {
+      stroke-dasharray: 1;
+      animation:
+        wb-draw 0.5s var(--at) cubic-bezier(0.6, 0, 0.2, 1) both,
+        wb-exec 0.4s var(--run) ease both;
+    }
+    .play .record {
+      animation: wb-fade 0.3s var(--at) ease both;
+    }
+    .play .cell {
+      animation: wb-cell 0.35s var(--at) cubic-bezier(0.2, 0.75, 0.15, 1) both;
+    }
+  }
+  @keyframes wb-line-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes wb-line-lit {
+    from {
+      background: transparent;
+      color: var(--fg-1);
+    }
+    to {
+      background: color-mix(in srgb, var(--c) 22%, transparent);
+      color: var(--fg-0);
+    }
+  }
+  @keyframes wb-plan {
+    0% {
+      opacity: 0;
+    }
+    5%,
+    85% {
+      opacity: 1;
+      transform: none;
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(-10px) scale(0.985);
+    }
+  }
+  @keyframes wb-hide {
+    0%,
+    90% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes wb-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes wb-node {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.96);
+    }
+  }
+  /* A line of flow.rs is written: it lights briefly, then settles. */
+  @keyframes wb-write {
+    0% {
+      opacity: 0;
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+    25% {
+      opacity: 1;
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+    100% {
+      opacity: 1;
+      background: transparent;
+    }
+  }
+  @keyframes wb-draw {
+    from {
+      stroke-dashoffset: 1;
+      stroke: rgba(180, 180, 200, 0.6);
+    }
+    to {
+      stroke-dashoffset: 0;
+      stroke: rgba(180, 180, 200, 0.6);
+    }
+  }
+  @keyframes wb-exec {
+    from {
+      stroke: rgba(180, 180, 200, 0.6);
+    }
+    to {
+      stroke: rgba(106, 166, 129, 0.95);
+    }
+  }
+  @keyframes wb-cell {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+
+  @media (max-width: 1000px) {
+    .wb {
+      grid-template-columns: 1fr;
+    }
+    .code-pane {
+      border-left: 0;
+      border-top: 1px solid var(--border-0);
+      height: 24rem;
+    }
+  }
+</style>

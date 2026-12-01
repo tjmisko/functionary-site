@@ -1,0 +1,40 @@
+---
+/**
+ * A headline whose lines rise into place once, on load. The one orchestrated
+ * moment on a round page; everything after it is still until the film.
+ */
+interface Props {
+  lines: string[];
+  as?: "h1" | "h2";
+  class?: string;
+}
+const { lines, as: Tag = "h1", class: cls } = Astro.props;
+---
+
+<Tag class:list={["rise", cls]} aria-label={lines.join(" ")}>
+  {lines.map((l, i) => (
+    <span class="l" aria-hidden="true"><span style={`--i:${i}`}>{l}</span></span>
+  ))}
+</Tag>
+
+<style>
+  .rise .l {
+    display: block;
+    overflow: clip;
+    overflow-clip-margin: 0.12em;
+    padding-bottom: 0.04em;
+  }
+  .rise .l > span {
+    display: inline-block;
+    animation: rise 0.9s cubic-bezier(0.2, 0.75, 0.15, 1) both;
+    animation-delay: calc(0.08s + var(--i) * 0.09s);
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(108%);
+    }
+    to {
+      transform: none;
+    }
+  }
+</style>

@@ -1,141 +1,478 @@
 ---
 /**
- * Home: one screen. The figure is the page: its graph-paper ground runs
- * edge to edge behind a pinned screen, the title sits on one line above the
- * drawing and the player under it. The scroll position steps the figure
- * through the phases of one example. The sections that explain the product
- * are on /design.
+ * Home. The headline and lede, then the argument in the order a reader
+ * evaluating the product needs it: a plan you can read and the agent must
+ * follow, the Walkthrough (the lifecycle figure in eight deck-paced steps),
+ * control through process, the work it is built for, and where it runs.
+ * Decisions and copy rules: docs/DESIGN.md. Earlier rounds: /rounds.
  */
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Button from "../components/Button.astro";
-import FlowHero from "../components/figures/FlowHero.astro";
+import JobGlyph from "../components/figures/JobGlyph.astro";
+import Walkthrough from "../components/home/Walkthrough.astro";
+import Rise from "../components/home/Rise.astro";
+import HeroFlow from "../components/home/HeroFlow.astro";
+import ReadablePlan from "../components/home/ReadablePlan.astro";
+import { jobs } from "../components/home/content";
+import { release } from "../lib/release";
+
+const how = [
+  { title: "The agent sets up the process", body: "You describe the task in plain language. The agent lays it out as a flow, Functionary's name for a process built from those fixed steps, and revises it with you." },
+  { title: "You read it as a diagram", body: "Functionary draws the flow as a diagram. You can follow where each piece of data comes from, what changes it and where it ends up, without reading much code." },
+  { title: "Functionary runs exactly that", body: "The flow is run by ordinary software, not by the agent, so what runs is what you read." },
+  { title: "Every run is recorded", body: "Each run keeps a record of every step and every call to an AI model. Any result traces back to the step that produced it." },
+  { title: "Variance where you choose", body: "Judgement stays with the AI model, inside steps you can see. Those steps can run several times on the same input, so you can see where the answers differ." },
+];
 ---
 
 <BaseLayout>
-  <section class="scrolly" data-hero-scroll>
-    <div class="pin">
-      <div class="hero-top">
-        <h1 class="display">Agent Harness for Knowledge Work</h1>
+  <section class="hero">
+    <div class="container wide hero-grid">
+      <div class="copy">
+      <Rise lines={["Agent work", "you can check", "and reproduce."]} class="big" />
+      <div class="under">
+        <div class="lede">
+          <p>
+            Functionary has AI agents write the mechanical parts of your
+            research process as code, assembled from trusted blocks.
+          </p>
+          <ul>
+            <li>
+              Each block gives an agent one
+              <span class="term" tabindex="0" aria-describedby="block-examples">simple, checkable task<span class="tip" role="tooltip" id="block-examples">For example: extracting figures, summarizing a document, or sorting unstructured notes into categories.</span></span>
+              and only the tools and permissions that task needs.
+            </li>
+            <li>
+              You review the flow, not an agent-written codebase. The code
+              underneath matches what you see.
+            </li>
+            <li>
+              When something goes wrong, you fix the cause in the flow and
+              keep what already works.
+            </li>
+          </ul>
+        </div>
+        <div class="cta">
+          <Button href="/download">Download</Button>
+          <Button href="#walkthrough" variant="ghost">See the walkthrough</Button>
+        </div>
       </div>
-      <div class="hero-fig">
-        <FlowHero />
+      </div>
+      <div class="visual">
+        <HeroFlow />
       </div>
     </div>
   </section>
 
-  <section class="next">
-    <div class="container">
-      <p class="lead">
-        An agent writes the job as a program built from fixed blocks. A
-        runtime executes it and records every run, so the work can be
-        reproduced and checked.
-      </p>
-      <h2>Design</h2>
-      <p>
-        The program an agent writes, the run that executes it, the record a
-        run leaves, and where it all runs.
-      </p>
-      <div class="actions">
-        <Button href="/design" variant="primary">Design</Button>
-        <Button href="/download" variant="ghost">Download</Button>
+  <ReadablePlan />
+
+  <Walkthrough
+    title="Building a reproducible process"
+    sub="The agent drafts the plan as a flow. You read it, revise it with the agent, and every run follows the version you settled on."
+  />
+
+  <section class="control">
+    <div class="container wide">
+      <div class="intro">
+        <h2>Control through process</h2>
+        <p>
+          AI agents are capable enough. The hard part is controlling that
+          capability, and it is hard to control what you cannot follow.
+          Functionary keeps the capability and organizes it into a process you
+          can read, so the variance in the work is variance you chose.
+        </p>
       </div>
+
+      <div class="split">
+        <div class="side">
+          <h3>Functionary owns the steps</h3>
+          <p>
+            The agent builds the process from a fixed set of steps that
+            Functionary provides. Each does one thing, and the AI model inside
+            it can only do what that step allows. The agent cannot run commands
+            or open files on its own, and every change it makes is checked.
+          </p>
+        </div>
+        <div class="side">
+          <h3>You own the process</h3>
+          <p>
+            Whether these steps, in this order, on these sources, are a
+            reasonable way to do the work. That is a judgement only you can
+            make, and you make it by reading the process.
+          </p>
+        </div>
+      </div>
+
+      <ol class="how">
+        {how.map((h) => (
+          <li>
+            <h3>{h.title}</h3>
+            <p>{h.body}</p>
+          </li>
+        ))}
+      </ol>
+      <a class="more" href="/design">How it works, in full</a>
+    </div>
+  </section>
+
+  <section class="jobs">
+    <div class="container wide">
+      <h2>Work it is built for</h2>
+      <p class="sub">Research that repeats the same few operations across dozens or hundreds of sources, where one skipped source spoils the result.</p>
+      <div class="grid">
+        {jobs.map((j) => (
+          <article>
+            <JobGlyph job={j.job} />
+            <h3>{j.name}</h3>
+            <p>{j.what}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="get">
+    <div class="container wide">
+      <div class="get-row">
+        <div>
+          <h2>Runs on your machine</h2>
+          <p>Functionary runs as a local server, used from your browser or a terminal. Your flows, run records and results stay in one folder on your machine. Calls to AI models go to the model provider you connect.</p>
+        </div>
+        <Button href="/download">Download</Button>
+      </div>
+      <ul class="targets" aria-label="Builds at release">
+        {release.builds.map((b) => (
+          <li>
+            <span>{b.os}</span>
+            <span class="arch">{b.arch}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   </section>
 </BaseLayout>
 
 <style is:global>
-  /* The canvas is full-bleed, so the header's ends follow the figure's rather than the reading width. */
+  /* The home page uses the width it has: every section's container, and the header's ends, go to 2000px. */
   :root {
-    --bar-w: calc(min(100vw - 3rem, (100vh - 57px - 6.5rem) * 1.93) + 3rem);
+    --bar-w: 2000px;
   }
-  @media (max-width: 860px) {
-    :root {
-      --bar-w: 100vw;
-    }
+  .container.wide {
+    max-width: 2000px;
+    padding-inline: clamp(1.5rem, 1rem + 2vw, 3rem);
   }
 </style>
 
 <style>
-  /* The page is tall; the figure stays put and the scroll moves its clock. */
-  .scrolly {
-    --header: 57px;
-    /* About 18.5vh of scroll per second of the figure's clock (97.7 s). */
-    height: 1807vh;
+  /* The hero fills the first screen under the header. */
+  .hero {
+    min-height: calc(100svh - 57px);
+    display: grid;
+    align-content: center;
+    padding-block: clamp(1.5rem, 1rem + 3vh, 3.5rem);
   }
-  /* The pinned screen is the canvas: the figure's ground, edge to edge. */
-  .pin {
-    /* As wide as the window and the screen height allow, so the title, the drawing and the player share one screen. */
-    --fig-w: min(calc(100vw - 3rem), calc((100vh - var(--header) - 6.5rem) * 1.93));
-    position: sticky;
-    top: var(--header);
-    height: calc(100vh - var(--header));
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    background-color: color-mix(in srgb, var(--bg-0) 72%, #000);
-    background-image:
-      linear-gradient(var(--canvas-grid) 1px, transparent 1px),
-      linear-gradient(90deg, var(--canvas-grid) 1px, transparent 1px);
-    background-size: 20px 20px;
+  /* Headline and lede side by side across the top; the workbench full width below. */
+  .hero-grid {
+    display: grid;
+    gap: clamp(1.75rem, 1rem + 2.5vh, 3rem);
   }
-  .hero-top {
-    width: var(--fig-w);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  .copy {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: clamp(2rem, 1rem + 3vw, 5rem);
+    align-items: end;
+  }
+  .visual {
+    min-width: 0;
+    animation: up 0.8s 0.2s ease both;
+  }
+  .hero :global(.big) {
+    font-size: clamp(2.6rem, 1.2rem + 3.4vw, 5.25rem);
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    color: var(--fg-0);
+  }
+  .under {
+    display: grid;
     gap: var(--s-24);
+    animation: up 0.7s 0.4s ease both;
   }
-  h1.display {
-    font-size: clamp(1.25rem, 1rem + 0.9vw, 1.75rem);
+  .lede {
+    max-width: 44rem;
   }
-  .actions {
+  .lede > p {
+    font-size: clamp(1.125rem, 1rem + 0.35vw, 1.3rem);
+    line-height: 1.55;
+    color: var(--fg-0);
+  }
+  .lede ul {
+    list-style: none;
+    margin: var(--s-16) 0 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-10);
+  }
+  .lede li {
+    position: relative;
+    padding-left: 1.1rem;
+    font-size: clamp(1rem, 0.95rem + 0.2vw, 1.0625rem);
+    line-height: 1.55;
+    color: var(--fg-1);
+  }
+  .lede li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.62em;
+    width: 6px;
+    height: 6px;
+    border-radius: 2px;
+    background: var(--accent-muted);
+  }
+  /* A term with examples on hover or focus, so the sentence reads straight through. */
+  .term {
+    position: relative;
+    color: var(--fg-0);
+    text-decoration: underline dotted var(--fg-3);
+    text-underline-offset: 0.22em;
+    cursor: help;
+    outline: none;
+  }
+  .term:focus-visible {
+    border-radius: 3px;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  .tip {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 0.6rem);
+    width: max-content;
+    max-width: min(19rem, calc(100vw - 3rem));
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--border-1);
+    border-radius: 8px;
+    background: var(--bg-2);
+    box-shadow: var(--shadow-md);
+    font-size: var(--ms-small);
+    line-height: 1.5;
+    color: var(--fg-1);
+    text-decoration: none;
+    white-space: normal;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(4px);
+    transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s 0.15s;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .term:hover .tip,
+  .term:focus .tip {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s;
+  }
+  .cta {
     display: flex;
-    flex-wrap: wrap;
     gap: var(--s-12);
   }
-  .hero-fig {
-    margin-top: var(--s-8);
-    width: var(--fig-w);
-  }
-  /* No box round the drawing here: the page is its ground. */
-  .hero-fig :global(.plate .ground) {
-    border: 0;
-    border-radius: 0;
-    background: none;
-    padding: 0;
+  @keyframes up {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
   }
 
-  .next {
-    padding-block: clamp(3rem, 2rem + 4vw, 5rem);
+  .control,
+  .jobs,
+  .get {
+    padding-block: clamp(4rem, 3rem + 5vw, 7rem);
     border-top: 1px solid var(--border-0);
   }
-  .next .lead {
-    max-width: 46rem;
-    margin-bottom: var(--s-32);
+  h2 {
+    font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.4rem);
+    letter-spacing: -0.025em;
   }
-  .next p {
+  .intro p {
     margin-top: var(--s-16);
-    max-width: var(--measure-prose);
+    max-width: 40rem;
+    font-size: var(--ms-lead);
+    line-height: 1.6;
   }
-  .next .actions {
-    margin-top: var(--s-24);
+  .split {
+    margin-top: clamp(2rem, 1.5rem + 2vw, 3rem);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--border-0);
+    border: 1px solid var(--border-0);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .side {
+    background: var(--bg-1);
+    padding: clamp(1.25rem, 1rem + 1vw, 2rem);
+  }
+  .side h3 {
+    font-size: 1.25rem;
+    letter-spacing: -0.015em;
+  }
+  .side p {
+    margin-top: var(--s-12);
+    max-width: 34rem;
+  }
+  /* The order is the order of the work: author, read, run, record, replicate. */
+  .how {
+    list-style: none;
+    margin: clamp(2rem, 1.5rem + 2vw, 3rem) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--s-24);
+    counter-reset: how;
+  }
+  .how li {
+    counter-increment: how;
+    padding-top: var(--s-16);
+    border-top: 1px solid var(--border-1);
+    min-width: 0;
+  }
+  .how li::before {
+    content: counter(how);
+    display: block;
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    color: var(--fg-3);
+    margin-bottom: var(--s-8);
+  }
+  .how h3 {
+    font-size: 1rem;
+  }
+  .how p {
+    margin-top: var(--s-8);
+    font-size: var(--ms-small);
+    color: var(--fg-2);
+    line-height: 1.6;
+  }
+  .more {
+    display: inline-block;
+    margin-top: var(--s-32);
+    font-family: var(--font-mono);
+    font-size: var(--fs-13);
+    color: var(--accent-strong);
+    border-bottom: 1px solid var(--accent-muted);
+    transition: color var(--t-fast);
+  }
+  .more:hover {
+    color: var(--fg-0);
   }
 
-  /* On a narrow screen the figure scrolls sideways, so it plays on its own. */
-  @media (max-width: 860px) {
-    .scrolly {
-      height: auto;
+  .sub {
+    margin-top: var(--s-12);
+    color: var(--fg-2);
+    max-width: 42rem;
+  }
+  .grid {
+    margin-top: var(--s-32);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--border-0);
+    border: 1px solid var(--border-0);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .grid article {
+    background: var(--bg-0);
+    padding: var(--s-24);
+    transition: background var(--t-medium);
+  }
+  .grid article:hover {
+    background: var(--bg-1);
+  }
+  .grid :global(.glyph) {
+    width: 120px;
+    height: 48px;
+    margin-bottom: var(--s-16);
+  }
+  .grid h3 {
+    font-size: 1rem;
+  }
+  .grid p {
+    margin-top: var(--s-6);
+    font-size: var(--ms-small);
+    color: var(--fg-2);
+    line-height: 1.55;
+  }
+
+  .get-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: var(--s-24);
+  }
+  .get-row p {
+    margin-top: var(--s-12);
+    max-width: 38rem;
+    color: var(--fg-2);
+  }
+  .targets {
+    list-style: none;
+    padding: 0;
+    margin: var(--s-32) 0 0;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--border-0);
+    border: 1px solid var(--border-0);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .targets li {
+    background: var(--bg-0);
+    padding: var(--s-16);
+    display: grid;
+    gap: var(--s-4);
+    font-family: var(--font-mono);
+    font-size: var(--fs-13);
+    color: var(--fg-0);
+  }
+  .targets .arch {
+    font-size: var(--fs-12);
+    color: var(--fg-3);
+  }
+
+  @media (max-width: 1000px) {
+    .copy {
+      grid-template-columns: 1fr;
     }
-    .pin {
-      --fig-w: calc(100vw - 2rem);
-      position: static;
-      height: auto;
-      padding-block: var(--s-24);
+  }
+  @media (max-width: 1100px) {
+    .how {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .hero-top {
-      flex-direction: column;
-      align-items: flex-start;
+    .how li:last-child {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 960px) {
+    .targets {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 640px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+    .split,
+    .how {
+      grid-template-columns: 1fr;
+    }
+    .targets {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 </style>

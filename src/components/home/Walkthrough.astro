@@ -1,0 +1,478 @@
+---
+/**
+ * The Walkthrough: the full lifecycle figure, paced like a slide deck.
+ *
+ * Each of the eight chapters plays its stretch of the figure once and holds
+ * on its last frame. Auto moves on after a short hold; Manual waits for the
+ * reader. Clicking into the figure holds Auto on the current chapter. It
+ * starts when it first scrolls into view and pauses when it leaves.
+ *
+ * Keys while it is in view: Left / Right by chapter, Space to play or hold.
+ */
+import FlowHero from "../figures/FlowHero.astro";
+import { chapters } from "./content";
+
+interface Props {
+  title?: string;
+  sub?: string;
+}
+const { title = "From prompt to flow", sub = "Eight steps, from a one-off prompt to work a colleague can check." } = Astro.props;
+---
+
+<section class="wt" id="walkthrough" data-film data-walkthrough aria-labelledby="wt-title">
+  <div class="container wide">
+    <div class="head">
+      <div>
+        <h2 id="wt-title">{title}</h2>
+        <p>{sub}</p>
+      </div>
+      <div class="pace" role="group" aria-label="Pacing">
+        <button type="button" data-pace="auto" aria-pressed="true">Auto</button>
+        <button type="button" data-pace="manual" aria-pressed="false">Manual</button>
+      </div>
+    </div>
+
+    <div class="deck">
+      <div class="screen" data-screen>
+        <FlowHero />
+      </div>
+
+      <div class="foot">
+        <div class="now" aria-live="polite">
+          <span class="count" data-count>1 of {chapters.length}</span>
+          <span class="title" data-title>{chapters[0].title}</span>
+        </div>
+        <div class="ctl">
+          <button type="button" class="icon" data-prev aria-label="Previous step">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+          </button>
+          <button type="button" class="play" data-play aria-label="Play this step">Play</button>
+          <button type="button" class="icon next" data-next aria-label="Next step">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+            <span class="hold" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+
+      <ol class="steps" aria-label="Steps">
+        {chapters.map((c, i) => (
+          <li>
+            <button type="button" data-step={c.at} aria-label={`Step ${i + 1}: ${c.title}`}>
+              <span class="seg"><span class="p" /></span>
+              <span class="name">{c.title}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </div>
+</section>
+
+<script>
+  type Hero = { seek: (s: number) => void; play: () => void; pause: () => void };
+  const HOLD = 2600; // ms a finished step holds before Auto moves on
+
+  function mount(root: HTMLElement) {
+    const stage = root.querySelector<HTMLElement & { hero?: Hero }>("[data-hero-stage]");
+    if (!stage) return;
+    const T = JSON.parse(stage.dataset.moments ?? "{}") as Record<string, number>;
+    const end = Number(stage.dataset.total);
+    const steps = [...root.querySelectorAll<HTMLButtonElement>("[data-step]")];
+    const starts = steps.map((b) => T[b.dataset.step!] ?? 0);
+    const stopOf = (i: number) => starts[i + 1] ?? end;
+    const count = root.querySelector<HTMLElement>("[data-count]")!;
+    const title = root.querySelector<HTMLElement>("[data-title]")!;
+    const playBtn = root.querySelector<HTMLButtonElement>("[data-play]")!;
+    const nextBtn = root.querySelector<HTMLButtonElement>("[data-next]")!;
+
+    let now = 0;
+    let playing = false;
+    let cur = 0;
+    let auto = true;
+    let held = false; // the reader has taken over this step
+    let started = false;
+    let visible = false;
+    let holdTimer = 0;
+
+    const clearHold = () => {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+      root.classList.remove("holding");
+    };
+
+    const paint = () => {
+      const a = starts[cur];
+      const z = stopOf(cur);
+      steps.forEach((b, j) => {
+        const p = j < cur ? 1 : j > cur ? 0 : Math.min(1, Math.max(0, (now - a) / (z - a)));
+        b.style.setProperty("--p", String(p));
+        b.classList.toggle("on", j === cur);
+        b.toggleAttribute("aria-current", j === cur);
+      });
+      count.textContent = `${cur + 1} of ${steps.length}`;
+      title.textContent = steps[cur].querySelector(".name")!.textContent;
+      const last = cur === steps.length - 1;
+      const done = now >= z - 0.02;
+      const text = playing ? "Pause" : done ? (last ? "Replay" : "Replay step") : "Play";
+      playBtn.textContent = text;
+      playBtn.setAttribute("aria-label", playing ? "Pause this step" : done ? "Replay this step" : "Play this step");
+    };
+
+    const ready = (fn: (h: Hero) => void, tries = 0) => {
+      if (stage.hero) return fn(stage.hero);
+      if (tries > 120) return;
+      requestAnimationFrame(() => ready(fn, tries + 1));
+    };
+
+    ready((hero) => {
+      const go = (i: number, play = true) => {
+        clearHold();
+        cur = Math.min(steps.length - 1, Math.max(0, i));
+        held = false;
+        hero.seek(starts[cur]);
+        if (play && visible) hero.play();
+        paint();
+      };
+
+      const finishStep = () => {
+        hero.seek(stopOf(cur));
+        paint();
+        if (cur === steps.length - 1 || !auto || held) return;
+        root.classList.add("holding");
+        nextBtn.style.setProperty("--hold", `${HOLD}ms`);
+        holdTimer = window.setTimeout(() => {
+          root.classList.remove("holding");
+          if (auto && !held && visible) go(cur + 1);
+        }, HOLD);
+      };
+
+      stage.addEventListener("herotime", (e) => {
+        const d = (e as CustomEvent).detail as { now: number; playing: boolean };
+        now = d.now / 1000;
+        playing = d.playing;
+        if (playing && now >= stopOf(cur) - 0.01) {
+          finishStep();
+          return;
+        }
+        paint();
+      });
+
+      steps.forEach((b, i) => b.addEventListener("click", () => go(i)));
+      root.querySelector("[data-prev]")!.addEventListener("click", () => go(cur - 1));
+      nextBtn.addEventListener("click", () => go(cur === steps.length - 1 ? 0 : cur + 1));
+      const toggle = () => {
+        if (playing) {
+          held = true;
+          hero.pause();
+          return;
+        }
+        if (now >= stopOf(cur) - 0.02) return go(cur);
+        clearHold();
+        hero.play();
+      };
+      playBtn.addEventListener("click", toggle);
+
+      // Clicking into the figure holds Auto on this step.
+      root.querySelector("[data-screen]")!.addEventListener("pointerdown", () => {
+        held = true;
+        clearHold();
+      });
+
+      root.querySelectorAll<HTMLButtonElement>("[data-pace]").forEach((b) =>
+        b.addEventListener("click", () => {
+          auto = b.dataset.pace === "auto";
+          root.querySelectorAll("[data-pace]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+          root.classList.toggle("manual", !auto);
+          if (!auto) clearHold();
+        }),
+      );
+
+      // Steps, not beats: take the arrow keys and Space before the figure's own handler does.
+      addEventListener(
+        "keydown",
+        (e) => {
+          if (e.metaKey || e.ctrlKey || e.altKey) return;
+          const r = root.getBoundingClientRect();
+          if (r.bottom < 0 || r.top > innerHeight) return;
+          const t = e.target as HTMLElement | null;
+          if (t && (t.isContentEditable || /^(TEXTAREA|SELECT|INPUT)$/.test(t.tagName))) return;
+          if (e.key === "ArrowRight") go(cur + 1);
+          else if (e.key === "ArrowLeft") go(cur - 1);
+          else if (e.key === " " && t?.tagName !== "BUTTON") toggle();
+          else return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        },
+        true,
+      );
+
+      new IntersectionObserver(
+        ([entry]) => {
+          visible = entry.isIntersecting;
+          if (visible && !started) {
+            started = true;
+            go(0);
+          } else if (!visible && playing) {
+            hero.pause();
+            clearHold();
+          } else if (visible && !playing && !held && now < stopOf(cur) - 0.02) {
+            hero.play();
+          }
+        },
+        { threshold: 0.45 },
+      ).observe(stage);
+
+      paint();
+    });
+
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) root.classList.add("still");
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-walkthrough]").forEach(mount);
+</script>
+
+<style>
+  .wt {
+    padding-block: 3rem clamp(4rem, 3rem + 5vw, 7rem);
+    border-top: 1px solid var(--border-0);
+    background: color-mix(in srgb, var(--bg-0) 72%, #000);
+    scroll-margin-top: 57px;
+  }
+  .head {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: var(--s-24);
+    margin-bottom: var(--s-24);
+    max-width: max(36rem, calc((100svh - 57px - 17.5rem) * 1.88));
+    margin-inline: auto;
+  }
+  .head h2 {
+    font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.4rem);
+    letter-spacing: -0.025em;
+  }
+  .head p {
+    margin-top: var(--s-8);
+    color: var(--fg-2);
+    max-width: 40rem;
+  }
+  .pace {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding: 2px;
+    border: 1px solid var(--border-1);
+    border-radius: 8px;
+    background: var(--bg-1);
+  }
+  .pace button {
+    border: 0;
+    background: none;
+    border-radius: 6px;
+    padding: 0.35rem 0.8rem;
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    color: var(--fg-2);
+    cursor: pointer;
+    transition: color var(--t-fast), background var(--t-fast);
+  }
+  .pace button[aria-pressed="true"] {
+    background: var(--bg-3);
+    color: var(--fg-0);
+  }
+
+  /* The deck fits one screen: as wide as the column allows, or as the screen's height allows. */
+  .deck {
+    /* 17rem: the section's top padding, the heading, and the bar and steps under the figure. */
+    max-width: max(36rem, calc((100svh - 57px - 17.5rem) * 1.88));
+    margin-inline: auto;
+  }
+  .screen {
+    border: 1px solid var(--border-0);
+    border-radius: 14px 14px 0 0;
+    overflow: hidden;
+    background-color: var(--bg-1);
+    background-image:
+      linear-gradient(var(--canvas-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--canvas-grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+    padding: clamp(0.5rem, 0.2rem + 1vw, 1.25rem);
+  }
+  .screen :global(.plate .ground) {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    padding: 0;
+  }
+  .screen :global(.fh .bar) {
+    display: none;
+  }
+
+  /* The deck's lower edge: where you are, and how to move. */
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-16);
+    padding: var(--s-12) var(--s-16);
+    border: 1px solid var(--border-0);
+    border-top: 0;
+    border-radius: 0 0 14px 14px;
+    background: var(--bg-1);
+  }
+  .now {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s-12);
+    min-width: 0;
+  }
+  .count {
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    color: var(--fg-3);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .title {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    color: var(--fg-0);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ctl {
+    display: flex;
+    gap: var(--s-6);
+    flex-shrink: 0;
+  }
+  .ctl button {
+    position: relative;
+    height: 2.25rem;
+    border: 1px solid var(--border-1);
+    border-radius: var(--r-6);
+    background: var(--bg-0);
+    color: var(--fg-1);
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    cursor: pointer;
+    overflow: hidden;
+    transition: border-color var(--t-fast), color var(--t-fast);
+  }
+  .ctl button:hover {
+    border-color: var(--accent);
+    color: var(--fg-0);
+  }
+  .ctl .play {
+    min-width: 7.25rem;
+    padding-inline: var(--s-12);
+  }
+  .ctl .icon {
+    width: 2.25rem;
+    display: grid;
+    place-items: center;
+  }
+  .ctl svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* While a finished step holds, Next fills: it is about to move on. */
+  .hold {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 100%;
+    background: var(--accent);
+    transform-origin: left;
+    transform: scaleX(0);
+  }
+  .holding .next {
+    border-color: var(--accent-muted);
+  }
+  .holding .hold {
+    animation: hold var(--hold, 2.6s) linear forwards;
+  }
+  @keyframes hold {
+    to {
+      transform: scaleX(1);
+    }
+  }
+  .ctl button:focus-visible,
+  .pace button:focus-visible,
+  .steps button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .steps {
+    list-style: none;
+    margin: var(--s-16) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: var(--s-8);
+  }
+  .steps button {
+    all: unset;
+    box-sizing: border-box;
+    width: 100%;
+    display: grid;
+    gap: var(--s-8);
+    padding-block: var(--s-4) var(--s-8);
+    cursor: pointer;
+    border-radius: var(--r-4);
+    min-width: 0;
+  }
+  .seg {
+    position: relative;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--border-0);
+    overflow: hidden;
+  }
+  .seg .p {
+    position: absolute;
+    inset: 0;
+    transform-origin: left;
+    transform: scaleX(var(--p, 0));
+    background: var(--accent);
+  }
+  .name {
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    color: var(--fg-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color var(--t-medium);
+  }
+  .steps button:hover .name {
+    color: var(--fg-1);
+  }
+  .steps button.on .name {
+    color: var(--fg-0);
+  }
+  .still .seg .p {
+    transform: scaleX(1);
+  }
+  .still .ctl {
+    display: none;
+  }
+
+  @media (max-width: 860px) {
+    .head {
+      flex-direction: column;
+      align-items: start;
+    }
+    .steps {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      row-gap: var(--s-12);
+    }
+  }
+</style>

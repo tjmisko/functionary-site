@@ -1,0 +1,265 @@
+---
+/**
+ * Two claims side by side: a plan you can read (visibility) and a plan the
+ * agent must follow (control moves from the agent to a deterministic runtime). Left, the same plan as a chat
+ * agent would write it. Right, as a flow: what each step gets, does and
+ * gives. Pointing at a step lights up the steps it gets its data from.
+ *
+ * Schematic: the steps are an illustration of the research-brief example
+ * used in the walkthrough, not the product's block names.
+ */
+const steps = [
+  { id: "find", name: "Find sources", gets: "the question", does: "Searches papers, reports and datasets on working hours and output.", gives: "a list of sources", from: [] },
+  { id: "read", name: "Read each source", gets: "one source at a time", does: "Pulls the passages about hours and output, with page numbers.", gives: "passages", from: ["find"] },
+  { id: "check", name: "Check the quotes", gets: "passages, and the source text", does: "Keeps a passage only if it appears word for word in its source.", gives: "checked passages", from: ["read", "find"] },
+  { id: "data", name: "Prepare the data", gets: "the datasets among the sources", does: "Joins hours worked and output per hour, by country and year.", gives: "one table", from: ["find"] },
+  { id: "write", name: "Write the brief", gets: "checked passages, and the table", does: "Drafts the brief and cites a source for every claim.", gives: "the brief", from: ["check", "data"] },
+];
+---
+
+<section class="rp">
+  <div class="container wide">
+    <div class="claims">
+      <div>
+        <h2>A plan you can read</h2>
+        <p>
+          A chat-based agent's plan is paragraphs you have to interpret. A flow
+          lists each step with what it gets and what it gives, so you can check
+          the approach at a glance.
+        </p>
+      </div>
+      <div>
+        <h2>A plan the agent must follow</h2>
+        <p>
+          In a chat, the agent decides what actually happens. A flow is run by
+          a deterministic runtime that decides which step runs, on what input,
+          in what order. Models work only inside the steps.
+        </p>
+      </div>
+    </div>
+
+    <div class="pair">
+      <figure class="chat">
+        <figcaption>The plan in a chat</figcaption>
+        <div class="bubble">
+          <p>
+            Sure. I'll start by searching for recent research on four-day work
+            weeks, focusing on studies that measure productivity, and I'll also
+            look for official statistics from sources like national statistics
+            offices where available.
+          </p>
+          <p>
+            Next, I'll read through the most relevant papers and reports and
+            pull out the key findings, paying particular attention to output
+            per hour where it's reported. If some sources disagree, I'll try to
+            weigh them by quality and recency.
+          </p>
+          <p>
+            Finally, I'll write a concise brief summarizing what the evidence
+            says, with citations, and flag any open questions. Let me know if
+            you'd like me to adjust the scope before I begin.
+          </p>
+        </div>
+        <p class="note">Which sources, how many, and what happens to a quote it cannot find are left to the agent on the day.</p>
+      </figure>
+
+      <figure class="flow">
+        <figcaption>The same plan as a flow</figcaption>
+        <ol class="steps" data-plan>
+          {steps.map((s, i) => (
+            <li data-id={s.id} data-from={s.from.join(" ")} tabindex="0">
+              <span class="n">{i + 1}</span>
+              <div class="body">
+                <h3>{s.name}</h3>
+                <p class="does">{s.does}</p>
+                <dl>
+                  <div><dt>gets</dt><dd>{s.gets}</dd></div>
+                  <div><dt>gives</dt><dd>{s.gives}</dd></div>
+                </dl>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p class="note">Point at a step to see which steps its data comes from.</p>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-plan]").forEach((plan) => {
+    const items = [...plan.querySelectorAll<HTMLElement>("li")];
+    const light = (li: HTMLElement | null) => {
+      const from = new Set((li?.dataset.from ?? "").split(" ").filter(Boolean));
+      plan.classList.toggle("tracing", !!li);
+      items.forEach((x) => {
+        x.classList.toggle("focus", x === li);
+        x.classList.toggle("source", from.has(x.dataset.id!));
+      });
+    };
+    items.forEach((li) => {
+      li.addEventListener("pointerenter", () => light(li));
+      li.addEventListener("focus", () => light(li));
+    });
+    plan.addEventListener("pointerleave", () => light(null));
+    plan.addEventListener("focusout", (e) => {
+      if (!plan.contains(e.relatedTarget as Node)) light(null);
+    });
+  });
+</script>
+
+<style>
+  .rp {
+    padding-block: clamp(4rem, 3rem + 5vw, 7rem);
+    border-top: 1px solid var(--border-0);
+  }
+  /* Same columns as the pair below, so each claim sits over its own example. */
+  .claims {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 1.5rem clamp(1rem, 0.5rem + 2vw, 2rem);
+  }
+  .claims h2 {
+    font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.4rem);
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+  }
+  .claims p {
+    margin-top: var(--s-12);
+    max-width: 34rem;
+    font-size: var(--ms-lead);
+    line-height: 1.6;
+  }
+  .pair {
+    margin-top: clamp(2rem, 1.5rem + 2vw, 3rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: clamp(1rem, 0.5rem + 2vw, 2rem);
+    align-items: start;
+  }
+  figure {
+    margin: 0;
+    min-width: 0;
+  }
+  figcaption {
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    color: var(--fg-2);
+    margin-bottom: var(--s-12);
+  }
+  .note {
+    margin-top: var(--s-12);
+    font-size: var(--ms-small);
+    color: var(--fg-2);
+    line-height: 1.55;
+  }
+
+  /* The chat: a long block of prose, fading out because it goes on. */
+  .bubble {
+    position: relative;
+    max-height: 26rem;
+    overflow: hidden;
+    padding: var(--s-20) var(--s-24);
+    border: 1px solid var(--border-0);
+    border-radius: 14px 14px 14px 4px;
+    background: var(--bg-1);
+  }
+  .bubble p {
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    color: var(--fg-2);
+  }
+  .bubble p + p {
+    margin-top: var(--s-12);
+  }
+  .bubble::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 5rem;
+    background: linear-gradient(transparent, var(--bg-1));
+  }
+
+  /* The flow: numbered because the order is the plan. */
+  .steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--s-8);
+  }
+  .steps li {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    gap: var(--s-12);
+    padding: var(--s-14) var(--s-16);
+    border: 1px solid var(--border-0);
+    border-radius: 10px;
+    background: var(--bg-1);
+    cursor: default;
+    transition: border-color var(--t-medium), opacity var(--t-medium), background var(--t-medium);
+  }
+  .steps li:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .tracing li {
+    opacity: 0.45;
+  }
+  .tracing li.focus {
+    opacity: 1;
+    border-color: var(--accent);
+    background: var(--bg-2);
+  }
+  .tracing li.source {
+    opacity: 1;
+    border-color: var(--cat-source);
+  }
+  .n {
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    color: var(--fg-3);
+    padding-top: 0.2rem;
+  }
+  .steps h3 {
+    font-size: 1rem;
+  }
+  .does {
+    margin-top: var(--s-4);
+    font-size: var(--ms-small);
+    color: var(--fg-1);
+    line-height: 1.55;
+  }
+  dl {
+    margin: var(--s-10) 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-6) var(--s-24);
+  }
+  dl div {
+    display: flex;
+    gap: var(--s-8);
+    align-items: baseline;
+    min-width: 0;
+  }
+  dt {
+    font-family: var(--font-mono);
+    font-size: var(--fs-11);
+    color: var(--fg-3);
+  }
+  dd {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+    color: var(--fg-0);
+  }
+  @media (max-width: 900px) {
+    .claims,
+    .pair {
+      grid-template-columns: 1fr;
+    }
+    .bubble {
+      max-height: 16rem;
+    }
+  }
+</style>
