@@ -240,6 +240,53 @@ p,
   max-width: 1400px;
 }
 
+/* Wide reading pages (Docs, Design): use up to 2000px, and grow the reading
+   sizes with the window, about 17px body on a laptop and 21px on a wide
+   display. Line length stays near --read-measure, so text columns get wider
+   as the type gets bigger. A page opts in with .page-wide on its root; the
+   header's ends follow through --bar-w. */
+html:has(.page-wide) {
+  --bar-w: 2000px;
+  --read-body: clamp(1.0625rem, 0.82rem + 0.45vw, 1.3125rem);
+  --read-small: clamp(0.9375rem, 0.78rem + 0.3vw, 1.125rem);
+  --read-lead: calc(var(--read-body) * 1.2);
+  --read-h1: clamp(2.25rem, 1.5rem + 1.6vw, 3.25rem);
+  --read-h2: clamp(1.5rem, 1.1rem + 0.8vw, 2rem);
+  --read-h3: clamp(1.1875rem, 1rem + 0.4vw, 1.4375rem);
+  --read-measure: 78ch;
+  --page-wide-max: 2000px;
+  --page-wide-gutter: clamp(var(--s-24), 4vw, 4.5rem);
+}
+
+.page-wide {
+  font-size: var(--read-body);
+}
+
+.page-wide .container {
+  max-width: var(--page-wide-max);
+  padding-inline: var(--page-wide-gutter);
+}
+
+/* The site sets p to a fixed 16px; wide pages follow the reading scale. */
+.page-wide p {
+  font-size: inherit;
+}
+
+.page-wide h1 {
+  font-size: var(--read-h1);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.page-wide h2 {
+  font-size: var(--read-h2);
+  line-height: 1.2;
+}
+
+.page-wide h3 {
+  font-size: var(--read-h3);
+}
+
 .section {
   padding-block: var(--section-pad);
   border-top: 1px solid var(--border-0);
