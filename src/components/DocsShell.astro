@@ -1,0 +1,255 @@
+---
+import { getCollection } from "astro:content";
+
+interface Props {
+  /** The id of the page being shown, or undefined on the docs index. */
+  currentId?: string;
+  /** The page's own section headings, for the "On this page" list. */
+  headings?: { depth: number; slug: string; text: string }[];
+}
+
+const { currentId, headings = [] } = Astro.props;
+const pages = (await getCollection("docs", ({ data }) => !data.draft)).sort(
+  (a, b) => a.data.order - b.data.order,
+);
+const sections = headings.filter((h) => h.depth === 2);
+---
+
+<div class="docs page-wide" data-has-toc={sections.length > 1 || undefined}>
+  <nav class="docs-nav" aria-label="Docs pages">
+    <a
+      href="/docs/"
+      class:list={["docs-nav-link", { active: currentId === undefined }]}
+      aria-current={currentId === undefined ? "page" : undefined}>Overview</a
+    >
+    {
+      pages.map((page) => (
+        <a
+          href={`/docs/${page.id}/`}
+          class:list={["docs-nav-link", { active: page.id === currentId }]}
+          aria-current={page.id === currentId ? "page" : undefined}
+        >
+          {page.data.title}
+        </a>
+      ))
+    }
+  </nav>
+  <div class="docs-main">
+    <slot />
+  </div>
+  {
+    sections.length > 1 && (
+      <nav class="docs-toc" aria-labelledby="docs-toc-title">
+        <p id="docs-toc-title" class="docs-toc-title">
+          On this page
+        </p>
+        {sections.map((h) => (
+          <a href={`#${h.slug}`}>{h.text}</a>
+        ))}
+      </nav>
+    )
+  }
+</div>
+
+<style>
+  .docs {
+    display: grid;
+    grid-template-columns: clamp(13rem, 11rem + 4vw, 17rem) minmax(0, 1fr);
+    gap: clamp(var(--s-32), 1rem + 3vw, 6rem);
+    width: 100%;
+    max-width: var(--page-wide-max);
+    margin-inline: auto;
+    padding: clamp(var(--s-40), 6vh, 5rem) var(--page-wide-gutter) var(--section-pad);
+    box-sizing: border-box;
+  }
+  .docs[data-has-toc] {
+    grid-template-columns:
+      clamp(13rem, 11rem + 4vw, 17rem)
+      minmax(0, 1fr)
+      clamp(12rem, 10rem + 3vw, 16rem);
+  }
+
+  /* --- left: every page --- */
+  /* Side rails stay their own height so sticky has room to work. */
+  .docs-nav,
+  .docs-toc {
+    align-self: start;
+  }
+  .docs-nav {
+    display: grid;
+    align-content: start;
+    gap: var(--s-2);
+    position: sticky;
+    top: calc(56px + var(--s-32));
+    max-height: calc(100vh - 56px - var(--s-64, 4rem));
+    overflow-y: auto;
+  }
+  .docs-nav-link {
+    font-size: var(--read-small);
+    line-height: 1.4;
+    color: var(--fg-2);
+    padding: var(--s-8) var(--s-12);
+    border-left: 2px solid var(--border-0);
+  }
+  .docs-nav-link:hover {
+    color: var(--fg-0);
+  }
+  .docs-nav-link.active {
+    color: var(--fg-0);
+    border-left-color: var(--accent);
+  }
+
+  /* --- right: sections of this page --- */
+  .docs-toc {
+    display: grid;
+    align-content: start;
+    gap: var(--s-4);
+    position: sticky;
+    top: calc(56px + var(--s-32));
+    font-size: var(--read-small);
+  }
+  .docs-toc-title {
+    margin: 0 0 var(--s-8);
+    color: var(--fg-1);
+    font-weight: 600;
+  }
+  .docs-toc a {
+    color: var(--fg-2);
+    padding: var(--s-4) 0;
+    line-height: 1.4;
+  }
+  .docs-toc a:hover {
+    color: var(--fg-0);
+  }
+
+  .docs-nav-link:focus-visible,
+  .docs-toc a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--r-3);
+  }
+
+  /* --- middle: the page --- */
+  .docs-main {
+    min-width: 0;
+  }
+
+  @media (max-width: 1280px) {
+    .docs[data-has-toc] {
+      grid-template-columns: clamp(13rem, 11rem + 4vw, 17rem) minmax(0, 1fr);
+    }
+    .docs-toc {
+      display: none;
+    }
+  }
+  @media (max-width: 760px) {
+    .docs,
+    .docs[data-has-toc] {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--s-24);
+    }
+    .docs-nav {
+      position: static;
+      max-height: none;
+      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    }
+  }
+
+  /* Prose from rendered markdown. Text blocks keep a readable measure;
+     tables use the whole column. */
+  .docs-main :global(h1) {
+    font-size: var(--read-h1);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--fg-0);
+  }
+  .docs-main :global(.docs-summary) {
+    max-width: var(--read-measure);
+    margin-top: var(--s-16);
+    color: var(--fg-1);
+    font-size: var(--read-lead);
+    line-height: 1.5;
+  }
+  .docs-main :global(h2) {
+    max-width: var(--read-measure);
+    font-size: var(--read-h2);
+    line-height: 1.2;
+    color: var(--fg-0);
+    margin-top: 2.4em;
+    margin-bottom: 0.2em;
+    scroll-margin-top: calc(56px + var(--s-24));
+  }
+  .docs-main :global(h3) {
+    max-width: var(--read-measure);
+    font-size: var(--read-h3);
+    color: var(--fg-0);
+    margin-top: 1.6em;
+    scroll-margin-top: calc(56px + var(--s-24));
+  }
+  .docs-main :global(p),
+  .docs-main :global(ul),
+  .docs-main :global(ol),
+  .docs-main :global(.todo-verify) {
+    max-width: var(--read-measure);
+  }
+  .docs-main :global(p) {
+    margin-top: 1em;
+    line-height: 1.7;
+    color: var(--fg-1);
+  }
+  .docs-main :global(ul),
+  .docs-main :global(ol) {
+    margin-top: 1em;
+    padding-left: 1.4em;
+    color: var(--fg-1);
+  }
+  .docs-main :global(li) {
+    margin-top: 0.45em;
+    line-height: 1.65;
+  }
+  .docs-main :global(code),
+  .docs-main :global(kbd) {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    color: var(--accent-strong);
+    background: var(--bg-2);
+    padding: 0.1em 0.35em;
+    border-radius: var(--r-3);
+  }
+  .docs-main :global(strong) {
+    color: var(--fg-0);
+  }
+  .docs-main :global(a) {
+    color: var(--accent-strong);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .docs-main :global(table) {
+    width: 100%;
+    margin-top: 1.25em;
+    border-collapse: collapse;
+    font-size: var(--read-small);
+  }
+  .docs-main :global(th),
+  .docs-main :global(td) {
+    text-align: left;
+    vertical-align: top;
+    padding: 0.75em 1.25em 0.75em 0;
+    border-bottom: 1px solid var(--border-0);
+    color: var(--fg-1);
+    line-height: 1.5;
+  }
+  .docs-main :global(th) {
+    color: var(--fg-2);
+    font-weight: 500;
+  }
+  .docs-main :global(td:first-child) {
+    white-space: nowrap;
+  }
+  .docs-main :global(.todo-verify) {
+    color: var(--fg-2);
+    font-size: var(--read-small);
+    border-left: 2px solid var(--border-1);
+    padding-left: var(--s-12);
+  }
+</style>

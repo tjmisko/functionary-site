@@ -1,0 +1,65 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import DocsShell from "../../components/DocsShell.astro";
+import { getCollection, render } from "astro:content";
+import type { CollectionEntry } from "astro:content";
+
+export async function getStaticPaths() {
+  const pages = (await getCollection("docs", ({ data }) => !data.draft)).sort(
+    (a, b) => a.data.order - b.data.order,
+  );
+  return pages.map((entry, i) => ({
+    params: { slug: entry.id },
+    props: { entry, previous: pages[i - 1] ?? null, next: pages[i + 1] ?? null },
+  }));
+}
+
+interface Props {
+  entry: CollectionEntry<"docs">;
+  previous: CollectionEntry<"docs"> | null;
+  next: CollectionEntry<"docs"> | null;
+}
+
+const { entry, previous, next } = Astro.props;
+const { Content, headings } = await render(entry);
+---
+
+<BaseLayout title={`${entry.data.title}. Functionary docs`} description={entry.data.summary}>
+  <DocsShell currentId={entry.id} headings={headings}>
+    <article>
+      <h1>{entry.data.title}</h1>
+      <p class="docs-summary">{entry.data.summary}</p>
+      <Content />
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      {
+        previous ? (
+          <a href={`/docs/${previous.id}/`}>Previous: {previous.data.title}</a>
+        ) : (
+          <span />
+        )
+      }
+      {next ? <a href={`/docs/${next.id}/`}>Next: {next.data.title}</a> : <span />}
+    </nav>
+  </DocsShell>
+</BaseLayout>
+
+<style>
+  .pager {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s-16);
+    max-width: var(--read-measure);
+    margin-top: 3em;
+    padding-top: 1.5em;
+    border-top: 1px solid var(--border-0);
+    font-size: var(--read-small);
+  }
+  .pager a {
+    color: var(--fg-1);
+    text-decoration: none;
+  }
+  .pager a:hover {
+    color: var(--accent-strong);
+  }
+</style>

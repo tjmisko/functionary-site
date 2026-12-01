@@ -25,4 +25,19 @@ const blog = defineCollection({
   }),
 });
 
-export const collections = { blog };
+/**
+ * Docs collection: one markdown file per page in `src/content/docs/`.
+ * `order` sets the page's place in the left nav and the docs index.
+ */
+const docs = defineCollection({
+  loader: glob({ pattern: "**/*.md", base: "./src/content/docs" }),
+  schema: z.object({
+    title: z.string(),
+    /** The one question this page answers, shown under the title and on the index. */
+    summary: z.string(),
+    order: z.number(),
+    draft: z.boolean().default(false),
+  }),
+});
+
+export const collections = { blog, docs };

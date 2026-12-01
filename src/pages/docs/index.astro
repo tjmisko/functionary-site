@@ -1,0 +1,92 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import DocsShell from "../../components/DocsShell.astro";
+import { getCollection } from "astro:content";
+
+const pages = (await getCollection("docs", ({ data }) => !data.draft)).sort(
+  (a, b) => a.data.order - b.data.order,
+);
+
+/** Index groups by page order: where to begin, daily work, then setup and reference. */
+const groups = [
+  { title: "Start here", from: 1, to: 2 },
+  { title: "Build and run", from: 3, to: 6 },
+  { title: "Set up and reference", from: 7, to: 99 },
+].map((group) => ({
+  ...group,
+  pages: pages.filter((p) => p.data.order >= group.from && p.data.order <= group.to),
+}));
+---
+
+<BaseLayout
+  title="Docs. Functionary"
+  description="How to install Functionary, build a flow with the agent, run it and check the results."
+>
+  <DocsShell>
+    <h1>Docs</h1>
+    <div class="docs-groups">
+      {
+        groups.map((group) => (
+          <section class="docs-group" aria-labelledby={`group-${group.from}`}>
+            <h2 id={`group-${group.from}`}>{group.title}</h2>
+            <ul>
+              {group.pages.map((page) => (
+                <li>
+                  <a href={`/docs/${page.id}/`}>{page.data.title}</a>
+                  <span>{page.data.summary}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      }
+    </div>
+  </DocsShell>
+</BaseLayout>
+
+<style>
+  .docs-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: var(--s-40) clamp(var(--s-32), 1rem + 2.5vw, 5rem);
+    margin-top: clamp(var(--s-32), 5vh, 4rem);
+  }
+  .docs-group h2 {
+    margin: 0;
+    padding-bottom: 0.6em;
+    border-bottom: 1px solid var(--border-1);
+    color: var(--fg-2);
+    font-size: var(--read-small);
+    font-weight: 500;
+  }
+  .docs-group ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .docs-group li {
+    display: grid;
+    gap: 0.35em;
+    margin: 0;
+    padding: 1.1em 0;
+    border-bottom: 1px solid var(--border-0);
+  }
+  .docs-group a {
+    color: var(--fg-0);
+    font-size: var(--read-h3);
+    font-weight: 550;
+    text-decoration: none;
+  }
+  .docs-group a:hover {
+    color: var(--accent-strong);
+  }
+  .docs-group a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: var(--r-3);
+  }
+  .docs-group span {
+    color: var(--fg-2);
+    line-height: 1.55;
+  }
+</style>
