@@ -12,7 +12,7 @@ const { lines, as: Tag = "h1", class: cls } = Astro.props;
 ---
 
 <Tag class:list={["rise", cls]} aria-label={lines.join(" ")}>
-  {lines.map((l, i) => (
+  {lines.map((l: string, i: number) => (
     <span class="l" aria-hidden="true"><span style={`--i:${i}`}>{l}</span></span>
   ))}
 </Tag>
