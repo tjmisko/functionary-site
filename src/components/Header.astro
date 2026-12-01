@@ -1,7 +1,14 @@
 ---
 import Button from "./Button.astro";
 
+interface Props {
+  /** Extra items placed before the standard ones (used by the design-round pages). */
+  extraNav?: { href: string; label: string }[];
+}
+const { extraNav = [] } = Astro.props;
 const nav = [
+  ...extraNav,
+  { href: "/#walkthrough", label: "Walkthrough" },
   { href: "/design", label: "Design" },
   { href: "/blog", label: "Blog" },
 ];
@@ -114,6 +121,10 @@ const isActive = (href: string) =>
   }
   .navlink.active {
     color: var(--accent-strong);
+  }
+  /* Keeps Download at the right end when the nav is hidden on phones. */
+  .bar > :global(.btn) {
+    margin-left: auto;
   }
   header :global(.btn.sm) {
     font-size: calc(var(--fs-12) * var(--hs));
