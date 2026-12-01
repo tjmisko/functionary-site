@@ -92,6 +92,7 @@ const sections = [
 ---
 
 <BaseLayout title="Design. Functionary" description="How Functionary gives agent work a fixed process: a program, a pinned run and a complete record.">
+  <div class="page-wide">
   <section class="intro">
     <div class="container">
       <h1>Design</h1>
@@ -193,85 +194,93 @@ const sections = [
       </figure>
     </div>
   </section>
+  </div>
 </BaseLayout>
 
 <style>
   .intro {
-    padding-block: clamp(2.5rem, 6vh, 4rem) 0;
+    padding-block: clamp(2.5rem, 8vh, 6rem) 0;
   }
   .intro p {
-    margin-top: var(--s-16);
-    max-width: var(--measure-prose);
+    margin-top: 0.8em;
+    max-width: var(--read-measure);
+    font-size: var(--read-lead);
+    line-height: 1.5;
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--s-12);
-    margin-top: var(--s-24);
+    margin-top: 1.5em;
   }
 
   .band {
-    padding-block: clamp(3rem, 2rem + 4vw, 5rem);
+    padding-block: clamp(3rem, 2rem + 4vw, 6.5rem);
     border-top: 1px solid var(--border-0);
   }
   .band p {
-    margin-top: var(--s-16);
+    margin-top: 1em;
+    line-height: 1.7;
   }
 
   .thesis .cols {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--s-40);
+    gap: clamp(var(--s-40), 1rem + 3vw, 6rem);
   }
   .thesis-fig {
-    margin-top: var(--s-40);
+    margin-top: clamp(var(--s-40), 5vh, 4.5rem);
   }
   .thesis .cols p {
-    font-size: var(--ms-lead);
+    font-size: var(--read-lead);
     line-height: 1.55;
   }
 
-  .jobs-head {
-    max-width: var(--measure-prose);
+  .jobs-head p {
+    max-width: var(--read-measure);
   }
   .tasks {
     list-style: none;
-    margin: var(--s-32) 0 0;
+    margin: clamp(var(--s-32), 4vh, 3.5rem) 0 0;
     padding: 0;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--s-16);
+    gap: clamp(var(--s-16), 0.5rem + 1vw, 2rem);
   }
   .tasks li {
     border: 1px solid var(--border-0);
     border-radius: var(--r-8);
     background: var(--bg-1);
-    padding: var(--s-16) var(--s-20) var(--s-20);
+    padding: 1.1em 1.3em 1.3em;
     display: grid;
-    gap: var(--s-8);
+    gap: 0.5em;
     align-content: start;
   }
   .task-name {
-    margin-top: var(--s-4);
+    margin-top: 0.25em;
     font-family: var(--font-mono);
-    font-size: var(--fs-12);
+    font-size: var(--read-small);
     font-weight: 700;
     color: var(--fg-0);
   }
   .tasks .task-what {
     margin: 0;
-    font-size: var(--ms-small);
     color: var(--fg-1);
+    line-height: 1.6;
   }
 
   .row {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    gap: clamp(2rem, 5vw, 4.5rem);
+    gap: clamp(2rem, 5vw, 7rem);
     align-items: center;
   }
   .prose {
-    max-width: 32rem;
+    max-width: 62ch;
+  }
+  .page-wide :global(.plate figcaption) {
+    margin-top: 0.75em;
+    font-size: var(--read-small);
   }
 
   @media (max-width: 1000px) {
