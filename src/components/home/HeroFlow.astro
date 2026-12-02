@@ -14,11 +14,17 @@
  * refuses today (body_returns_module_call). The canvas builds expanded, then
  * folds the body into its module card as it zooms out.
  *
- * The leadup moves down the figure: the request arrives, the plan streams in,
- * the code is written, then the canvas builds with its camera following the
- * build at reading size, zooms out to the whole flow, and the run passes
- * along its wires. Then the tabs are shown in turn. Replay runs it again.
- * Under reduced motion only the last frame is shown.
+ * The leadup reads like a conversation in a tall window (about the hero's
+ * height): the request arrives at the top, the plan streams in under it, then
+ * the code is written, then the views card arrives, and the window scrolls to
+ * keep the newest output in view, like a terminal following its output. When a
+ * later turn needs the room, an earlier one collapses to a one-line summary
+ * that stays in the stack; by the views every turn is collapsed. The canvas
+ * then builds with its camera following the build at reading size, zooms out
+ * to the whole flow, and the run passes along its wires. Then the tabs are
+ * shown in turn. Replay re-expands the turns and runs it again. At rest a
+ * summary is a button that opens its turn again. Under reduced motion only
+ * the last frame is shown.
  *
  * Data turns each card of the folded canvas over to show the type it outputs
  * and that type's fields, in the flow's own shape: same order, same wires.
@@ -36,11 +42,15 @@
  * with its input rail), cards/IrFieldRows.tsx (the Map's row terminal).
  * Titles are ours; the app shows the let name and block unless titles are set.
  *
- * Sizing: the canvas pane is only as tall as the folded flow needs at full
- * width (plus a margin), so the resting frame has little empty grid; the
- * build camera reads at a fixed scale and pans in both axes. Data, Outline
- * and Context need more room, so the pane opens to the Data fit's height
- * while one of them is shown.
+ * Sizing: the window is as tall as the hero's room beside the copy column
+ * (the viewport less the header and the hero's padding), never taller than
+ * the viewport less the header; stacked, it is at least three quarters of
+ * that. At rest the views card takes what the summaries and the caption
+ * leave. The canvas pane is at least as tall as the folded flow needs at full
+ * width (plus a margin) and takes at most a little more, so the resting frame
+ * has little empty grid; the build camera reads at a fixed scale and pans in
+ * both axes. Data, Outline and Context take all the room there is, and at
+ * least the Data fit's height.
  *
  * Hovering or focusing a wire shows the type that flows along it, as a
  * struct (the app's schema badge on wire hover). Full screen shows the views
@@ -60,22 +70,26 @@ const W_DATA = 1660; // the Data view's type cards are bigger than the cards the
 const H = 440;
 const H_DATA = 686; // the Data view's stage also holds the Types card below the flow; the view is width-bound, so this costs no zoom
 const PROMPT = 0.2; // the person's request arrives
-const PLAN = 1.3; // the agent's reply streams in, a line at a time
-const PLAN_STEP = 0.45;
-const STOP_CODE = 4.9; // the camera moves down to the program
-const CODE = 5.5; // flow.rs is written
-const CODE_STEP = 0.06;
-const STOP_VIEWS = 7.4; // the camera moves down to the views
-const FAN = 8.0;
-const BUILD = 8.5; // the canvas builds, one step at a time
-const BUILD_STEP = 0.34;
+const PLAN = 1.0; // the agent's reply streams in, a line at a time
+const PLAN_STEP = 0.36;
+const CODE = 4.2; // flow.rs is written
+const CODE_STEP = 0.045;
+const FAN = 6.7; // the views card arrives
+const BUILD = 7.1; // the canvas builds, one step at a time
+const BUILD_STEP = 0.32;
 const NODE = (step: number) => BUILD + step * BUILD_STEP;
 const FIT = NODE(9) + 0.6; // the body folds into its module as the canvas zooms out to the whole flow
 const FIT_FOR = 1.1;
 const RUN = FIT + FIT_FOR + 0.2;
-const TOUR = RUN + 2.4; // each view in turn, then back to the canvas
+const TOUR = RUN + 2.0; // each view in turn, then back to the canvas
 const TOUR_EACH = 2.8;
-const PAN_FOR = 0.9;
+// Just before a turn starts, earlier turns collapse if it would not fit beside them; the views need them all collapsed.
+const ROOM: [number, string][] = [
+  [PLAN - 0.5, "plan"],
+  [CODE - 0.6, "code"],
+  [FAN - 0.6, "views"],
+];
+const REST = FAN + 1.2; // the window stops following; the summaries open their turns
 const sec = (n: number) => `${n.toFixed(2)}s`;
 // Where the canvas camera looks while each step builds (stage x, y). y matters only when the pane is shorter than the flow at reading scale.
 const CAMERA: [number, number, number][] = [
@@ -260,8 +274,13 @@ const src = [
   "    Finding { source_id: row.source_id, kind: row.kind, change: evidence.change, quote_found: found.bool, .. }",
   "}",
 ];
-// Full screen's flow.rs tab shows the whole file: the declarations in place of the summary line, then the functions.
-const fullSrc = [...rustDecls(), "", ...src.slice(1)];
+// Full screen's Code tab shows two files: models.rs with the declarations, and flow.rs importing them, then the functions.
+const codeFiles = [
+  { name: "flow.rs", lines: [`use models::{${Object.values(types).map((d) => d.name).join(", ")}};`, "", ...src.slice(1)] },
+  { name: "models.rs", lines: rustDecls() },
+];
+// What a collapsed turn says in its one line.
+const codeSummary = `${src.length} lines · ${src.filter((l) => l.startsWith("fn ")).length} functions`;
 const blockColor: Record<string, string> = {
   TableSource: "var(--cat-source)",
   UrlSource: "var(--cat-source)",
@@ -281,7 +300,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 function highlight(line: string): string {
   if (line.trimStart().startsWith("//")) return `<span class="cm">${esc(line)}</span>`;
   return esc(line).replace(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g, (w) => {
-    if (["fn", "let", "struct", "enum"].includes(w)) return `<span class="kw">${w}</span>`;
+    if (["fn", "let", "struct", "enum", "use"].includes(w)) return `<span class="kw">${w}</span>`;
     if (blockColor[w]) return `<span class="blk" style="color:${blockColor[w]}">${w}</span>`;
     if (/^[A-Z][A-Z0-9_]+$/.test(w)) return `<span class="cst">${w}</span>`;
     if (/^[A-Z]/.test(w)) return `<span class="ty">${w}</span>`;
@@ -408,15 +427,15 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
 ---
 
 <figure
-  class="wb"
+  class="wb rest"
   data-hero-flow
   data-w={W}
   data-w-module={W_MODULE}
   data-w-data={W_DATA}
   data-h={H}
   data-h-data={H_DATA}
-  data-stops={JSON.stringify([[STOP_CODE, "code"], [STOP_VIEWS, "views"]])}
-  data-pan-for={PAN_FOR}
+  data-room={JSON.stringify(ROOM)}
+  data-rest-at={REST}
   data-camera={JSON.stringify(CAMERA)}
   data-fit={FIT}
   data-fit-for={FIT_FOR}
@@ -425,45 +444,76 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
   data-view="canvas"
   aria-label="A person asks for a research brief from two tables. The agent replies with a plan, then writes it as flow.rs, a program built from fixed blocks, and Functionary draws views from that program: a canvas, the data's type at each step, an outline, and what each step is given and can reach. On the canvas, each source is paired with the four evidence questions for its topic. For each pair, in a module called read_evidence, the page is fetched and turned into text, a template builds the extraction prompt from the question, a model extracts the evidence and its quote, and the quote is checked against the page. Verified findings are matched by country to OECD output per hour, drafted into a brief and written to a file."
 >
-  <button type="button" class="btn replay" data-replay>Replay</button>
   <div class="window" data-window>
+    <!-- Each turn is its full body under a one-line summary; collapsed, only the summary shows.
+         data-at marks what the window follows as it appears (seconds). -->
     <div class="track" data-track>
-      <section class="stage-prompt" style={`--at:${sec(PROMPT)}`}>
-        <div class="who">You</div>
-        <p class="ask">{prompt}</p>
+      <section class="turn collapsed" data-turn="prompt">
+        <div class="sum-row"><div class="sum-in">
+          <button type="button" class="sum" data-sum aria-expanded="false" aria-controls="hero-flow-prompt">
+            <span class="sum-who">You</span><span class="sum-text">{prompt}</span>
+            <svg class="ico sum-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+          </button>
+        </div></div>
+        <div class="fold" id="hero-flow-prompt"><div class="fold-in">
+          <div class="prompt-msg" data-at={PROMPT} style={`--at:${sec(PROMPT)}`}>
+            <div class="who">You</div>
+            <p class="ask">{prompt}</p>
+          </div>
+        </div></div>
       </section>
 
-      <div class="between" style={`--at:${sec(PLAN - 0.3)}`}><span>{steps.plan}</span></div>
-
-      <section class="card agent-plan" style={`--plan-at:${sec(PLAN - 0.1)}`}>
-        <header class="label"><span class="agent-dot" />Agent</header>
-        <div class="plan">
-          {reply.map((p, i) => (
-            <p class:list={["pl", { marked: p.c }]} style={`${p.c ? `--c:${p.c};` : ""} --at:${sec(PLAN + i * PLAN_STEP)}`} set:html={codeSpans(p.text)} />
-          ))}
-        </div>
+      <section class="turn collapsed" data-turn="plan">
+        <div class="sum-row"><div class="sum-in">
+          <button type="button" class="sum" data-sum aria-expanded="false" aria-controls="hero-flow-plan">
+            <span class="sum-who"><span class="agent-dot" />Agent</span><span class="sum-text" set:html={codeSpans(reply[0].text)} />
+            <svg class="ico sum-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+          </button>
+        </div></div>
+        <div class="fold" id="hero-flow-plan"><div class="fold-in">
+          <div class="between" data-at={PLAN - 0.3} style={`--at:${sec(PLAN - 0.3)}`}><span>{steps.plan}</span></div>
+          <section class="card agent-plan" style={`--plan-at:${sec(PLAN - 0.1)}`}>
+            <header class="label"><span class="agent-dot" />Agent</header>
+            <div class="plan">
+              {reply.map((p, i) => (
+                <p class:list={["pl", { marked: p.c }]} data-at={PLAN + i * PLAN_STEP} style={`${p.c ? `--c:${p.c};` : ""} --at:${sec(PLAN + i * PLAN_STEP)}`} set:html={codeSpans(p.text)} />
+              ))}
+            </div>
+          </section>
+        </div></div>
       </section>
 
-      <div class="between" data-stop="code" style={`--at:${sec(CODE - 0.3)}`}><span>{steps.code}</span></div>
-
-      <section class="card code-card">
-        <header class="label">flow.rs</header>
-        <pre class="code"><code>{src.map((line, i) => (
-          <span class="ln" style={`--at:${sec(CODE + i * CODE_STEP)}`}><span class="no">{i + 1}</span><span class="tx" set:html={highlight(line) || " "} /></span>
-        ))}</code></pre>
+      <section class="turn collapsed" data-turn="code">
+        <div class="sum-row"><div class="sum-in">
+          <button type="button" class="sum" data-sum aria-expanded="false" aria-controls="hero-flow-code">
+            <span class="sum-who">flow.rs</span><span class="sum-text mono">{codeSummary}</span>
+            <svg class="ico sum-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+          </button>
+        </div></div>
+        <div class="fold" id="hero-flow-code"><div class="fold-in">
+          <div class="between" data-at={CODE - 0.3} style={`--at:${sec(CODE - 0.3)}`}><span>{steps.code}</span></div>
+          <section class="card code-card" style={`--card-at:${sec(CODE - 0.1)}`}>
+            <header class="label">flow.rs</header>
+            <pre class="code"><code>{src.map((line, i) => (
+              <span class="ln" data-at={CODE + i * CODE_STEP} style={`--at:${sec(CODE + i * CODE_STEP)}`}><span class="no">{i + 1}</span><span class="tx" set:html={highlight(line) || " "} /></span>
+            ))}</code></pre>
+          </section>
+        </div></div>
       </section>
 
-      <div class="between views-step" data-stop="views" style={`--at:${sec(FAN - 0.3)}`}><span>{steps.views}</span></div>
+      <div class="between views-step" data-at={FAN - 0.3} style={`--at:${sec(FAN - 0.3)}`}><span>{steps.views}</span></div>
 
-      <section class="card canvas-card">
+      <section class="card canvas-card" data-at={FAN} style={`--card-at:${sec(FAN)}`}>
         <div class="tabbar">
           <div class="tabs" role="tablist" aria-label="Views of the flow">
             {views.map((v) => (
               <button type="button" role="tab" class="tab" data-tab={v.id} aria-selected={v.id === "canvas" ? "true" : "false"}>{v.label}</button>
             ))}
             <!-- only in full screen: the whole source -->
-            <button type="button" role="tab" class="tab tab-code" data-tab="code" aria-selected="false">flow.rs</button>
+            <button type="button" role="tab" class="tab tab-code" data-tab="code" aria-selected="false">Code</button>
           </div>
+          <!-- In the tab bar, as the request now fills the top of the window. -->
+          <button type="button" class="replay" data-replay>Replay</button>
           <button type="button" class="fs-btn" data-fullscreen aria-label="Full screen" title="Full screen">
             <svg class="ico fs-enter" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg>
             <svg class="ico fs-exit" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2v4H2M10 2v4h4M14 10h-4v4M2 10h4v4" /></svg>
@@ -623,9 +673,14 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
           <div class="pane pane-outline"><HeroOutline /></div>
           <div class="pane pane-context"><HeroContext /></div>
           <div class="pane pane-code">
-            <pre class="code"><code>{fullSrc.map((line, i) => (
-              <span class="ln"><span class="no">{i + 1}</span><span class="tx" set:html={highlight(line) || " "} /></span>
-            ))}</code></pre>
+            {codeFiles.map((f) => (
+              <section class="file" aria-label={f.name}>
+                <header class="file-tab">{f.name}</header>
+                <pre class="code file-src"><code>{f.lines.map((line, i) => (
+                  <span class="ln"><span class="no">{i + 1}</span><span class="tx" set:html={highlight(line) || " "} /></span>
+                ))}</code></pre>
+              </section>
+            ))}
           </div>
           <!-- the wire popover: placed by the script inside the panes, so it is never cut off by the card -->
           <div class="wpop" data-wpop aria-hidden="true"></div>
@@ -689,14 +744,28 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     const H = Number(fig.dataset.h);
     const H_DATA = Number(fig.dataset.hData);
     const panes = fig.querySelector<HTMLElement>("[data-panes]")!;
-    const stops: [number, string][] = JSON.parse(fig.dataset.stops!);
+    const room: [number, string][] = JSON.parse(fig.dataset.room!);
+    const restAt = Number(fig.dataset.restAt);
     const camera: [number, number, number][] = JSON.parse(fig.dataset.camera!);
-    const panFor = Number(fig.dataset.panFor);
     const fitAt = Number(fig.dataset.fit);
     const fitFor = Number(fig.dataset.fitFor);
-    // The frame starts at the views caption; the window's short top fade covers the caption's own padding.
-    const peek = 0;
     const isFs = () => fig.classList.contains("fs");
+    const card = fig.querySelector<HTMLElement>(".canvas-card")!;
+    const caption = fig.querySelector<HTMLElement>(".views-step")!;
+    const tabbar = fig.querySelector<HTMLElement>(".tabbar")!;
+    const turns = [...track.querySelectorAll<HTMLElement>("[data-turn]")].map((el) => ({
+      el,
+      key: el.dataset.turn!,
+      btn: el.querySelector<HTMLButtonElement>("[data-sum]")!,
+      sumIn: el.querySelector<HTMLElement>(".sum-in")!,
+      foldIn: el.querySelector<HTMLElement>(".fold-in")!,
+    }));
+    type Turn = (typeof turns)[number];
+    const isCollapsed = (t: Turn) => t.el.classList.contains("collapsed");
+    const setCollapsed = (t: Turn, on: boolean) => {
+      t.el.classList.toggle("collapsed", on);
+      t.btn.setAttribute("aria-expanded", String(!on));
+    };
 
     // ---- the canvas camera: reading size while it builds, the whole flow after
     let vw = 0;
@@ -718,11 +787,6 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
       return `translate(${(vw - W * k) / 2}px, ${(vh - H * k) / 2}px) scale(${k})`;
     };
 
-    // ---- the page camera: each stop brings a stage's caption to the top of the window
-    const topOf = (name: string) => {
-      const el = track.querySelector<HTMLElement>(`[data-stop="${name}"]`)!;
-      return el.getBoundingClientRect().top - track.getBoundingClientRect().top;
-    };
     // ---- the Data view: the folded canvas eases out to W_DATA, and each card moves to its type card's place
     // The stage's `scale` and `translate` compose with the camera's `transform`, so they turn the folded fit into the Data fit.
     // The Data fit centres H_DATA (the flow and the Types card below it), not H.
@@ -757,32 +821,56 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
       return Math.max(compact, Math.round(((vw * H_DATA) / W_DATA) * 1.02));
     };
 
-    let offsets: number[] = [];
+    // ---- the window: as tall as the hero's room, and what sits above the views card at rest
+    // The rest frame's height above the panes: every summary, the views caption and the tab bar.
+    // Natural heights (scrollHeight), so it holds while a turn is open or mid-collapse.
+    const restAbove = () => {
+      const gap = parseFloat(getComputedStyle(track).rowGap) || 0;
+      const sums = turns.reduce((h, t) => h + t.sumIn.scrollHeight, 0);
+      return sums + gap * (track.children.length - 1) + caption.offsetHeight + tabbar.offsetHeight + (card.offsetHeight - card.clientHeight);
+    };
+    // Beside the copy column (the figure's container's previous sibling): the hero's room, the viewport
+    // less the header and the hero's padding, or the copy's height if that is more. Stacked: three quarters
+    // of the screen, or the rest frame if that is more. Never more than the viewport less the header.
+    const windowHeight = (content: number) => {
+      const header = [...document.querySelectorAll("header")].find((h) => !fig.contains(h));
+      const cap = window.innerHeight - (header?.offsetHeight ?? 0);
+      const copy = fig.parentElement?.previousElementSibling as HTMLElement | null;
+      let want = Math.max(content, cap * 0.75);
+      if (copy && copy.getBoundingClientRect().bottom > fig.getBoundingClientRect().top + 1) {
+        const hero = getComputedStyle(fig.closest("section") ?? fig);
+        want = Math.max(cap - parseFloat(hero.paddingTop) - parseFloat(hero.paddingBottom), copy.offsetHeight, Math.min(cap, content));
+      }
+      return Math.round(Math.max(240, Math.min(cap, want)));
+    };
+
     const fit = () => {
       vw = viewport.clientWidth;
-      // Full screen: the pane fills the card (CSS), the track does not move, the window is not sized.
+      // Full screen: the pane fills the card (CSS), the window is not sized or scrolled.
       if (isFs()) {
         viewport.style.height = "";
         win.style.height = "";
+        win.scrollTop = 0;
         vh = viewport.clientHeight;
         stage.style.transform = fitted();
         zoomForData();
         place();
         return;
       }
-      vh = paneHeight();
-      // The pane may be mid-transition, so the track's height is taken with the pane at its new height.
-      const trackH = track.scrollHeight - viewport.offsetHeight + vh;
+      const natural = paneHeight();
+      const above = restAbove();
+      const winH = windowHeight(above + natural);
+      const left = winH - above;
+      // The views card takes the room the summaries leave. The canvas only a little of it, or the fitted
+      // flow would float in a wide band of grid; whatever is left is plain page under the card.
+      vh = fig.dataset.view === "canvas" ? Math.max(natural, Math.min(left, Math.round(natural * 1.3))) : Math.max(natural, left);
       viewport.style.height = `${vh}px`;
+      win.style.height = `${winH}px`;
       stage.style.transform = fitted();
       zoomForData();
       place();
-      const last = topOf(stops[stops.length - 1][1]);
-      const frame = trackH - last + peek;
-      win.style.height = `${frame}px`;
-      const most = trackH - frame;
-      offsets = stops.map(([, name]) => -Math.min(most, Math.max(0, topOf(name) - peek)));
-      track.style.transform = `translateY(${offsets[offsets.length - 1]}px)`;
+      // At rest with every turn collapsed, the views card is in view (it only falls below on a short screen).
+      if (fig.classList.contains("rest") && turns.every(isCollapsed)) win.scrollTop = Math.max(0, above + vh - winH);
     };
     const wire = () => {
       const data = typed();
@@ -806,6 +894,10 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     fit();
     wire();
     new ResizeObserver(fit).observe(win);
+    // The window's height follows the viewport's, which the observer does not see.
+    window.addEventListener("resize", fit);
+    // The top fade only once something has scrolled under it.
+    win.addEventListener("scroll", () => win.classList.toggle("scrolled", win.scrollTop > 1), { passive: true });
     document.fonts?.ready.then(() => {
       fit();
       wire();
@@ -829,19 +921,70 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
 
     let anims: Animation[] = [];
     const ease = "cubic-bezier(0.45, 0, 0.2, 1)";
+    // ---- the page: the window follows the newest output down, and earlier turns collapse to make room
+    const reveals = [...track.querySelectorAll<HTMLElement>("[data-at]")].map((el) => ({
+      el,
+      at: Number(el.dataset.at),
+      turn: el.closest<HTMLElement>("[data-turn]"),
+    }));
+    let paging = 0;
+    let pageTimers: number[] = [];
+    const stopPage = () => {
+      cancelAnimationFrame(paging);
+      pageTimers.forEach(clearTimeout);
+      pageTimers = [];
+    };
+    // Every frame: the bottom of what has appeared (cut at its turn's bottom once that is collapsed), eased into view.
+    const followOutput = () => {
+      const t0 = performance.now();
+      let last = t0;
+      let y = 0;
+      win.scrollTop = 0;
+      const frame = (now: number) => {
+        const t = (now - t0) / 1000;
+        const dt = Math.max(0, now - last) / 1000;
+        last = now;
+        const top = track.getBoundingClientRect().top;
+        let bottom = 0;
+        for (const r of reveals) {
+          if (r.at > t) continue;
+          let b = r.el.getBoundingClientRect().bottom;
+          if (r.turn) b = Math.min(b, r.turn.getBoundingClientRect().bottom);
+          bottom = Math.max(bottom, b - top);
+        }
+        // 16px: a card's padding and border under its last line.
+        const target = Math.max(0, bottom + 16 - win.clientHeight);
+        y += (target - y) * (1 - Math.exp(-dt / 0.22));
+        win.scrollTop = y;
+        paging = requestAnimationFrame(frame);
+      };
+      paging = requestAnimationFrame(frame);
+    };
+    // Before a turn starts: collapse the oldest open turns until it fits under them. The views need them all collapsed.
+    const makeRoom = (key: string) => {
+      const i = turns.findIndex((t) => t.key === key);
+      if (i < 0) return turns.forEach((t) => setCollapsed(t, true));
+      const gap = parseFloat(getComputedStyle(track).rowGap) || 0;
+      const need = () =>
+        turns.slice(0, i).reduce((h, t) => h + (isCollapsed(t) ? t.sumIn.scrollHeight : t.foldIn.scrollHeight) + gap, turns[i].foldIn.scrollHeight);
+      for (let j = 0; j < i && need() > win.clientHeight; j++) setCollapsed(turns[j], true);
+    };
+    // The leadup's page is done: the window stops following, the summaries open their turns.
+    const toRest = (pin: boolean) => {
+      stopPage();
+      fig.classList.add("rest");
+      if (pin) win.scrollTop = win.scrollHeight;
+    };
+    turns.forEach((t) =>
+      t.btn.addEventListener("click", () => {
+        // Mid-leadup the reader takes over the page: it stops following, and nothing more collapses.
+        if (!fig.classList.contains("rest")) toRest(false);
+        setCollapsed(t, !isCollapsed(t));
+      }),
+    );
+
     const moveCameras = () => {
       anims.forEach((a) => a.cancel());
-      // The page: hold on a stage, move down to the next, hold again.
-      const total = stops[stops.length - 1][0] + panFor;
-      const frames: Keyframe[] = [{ offset: 0, transform: "translateY(0px)" }];
-      let y = 0;
-      stops.forEach(([at], i) => {
-        frames.push({ offset: at / total, transform: `translateY(${y}px)`, easing: ease });
-        y = offsets[i];
-        frames.push({ offset: (at + panFor) / total, transform: `translateY(${y}px)` });
-      });
-      anims.push(track.animate(frames, { duration: total * 1000, fill: "forwards" }));
-
       // The canvas: follow the build at reading size, then zoom out to the whole flow.
       const end = fitAt + fitFor;
       const k = readScale();
@@ -886,6 +1029,10 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
       fig.classList.remove("play");
       setFolded(true);
       stage.style.transform = fitted();
+      if (fig.classList.contains("rest")) return;
+      turns.forEach((t) => setCollapsed(t, true));
+      toRest(false);
+      fit();
     };
     let tour: number[] = [];
     const stopTour = () => {
@@ -909,17 +1056,25 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     let foldTimer = 0;
     const play = () => {
       stopTour();
+      stopPage();
       clearTimeout(foldTimer);
       show("canvas");
       fig.classList.remove("play");
       void fig.offsetWidth;
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
         setFolded(true);
+        turns.forEach((t) => setCollapsed(t, true));
+        fig.classList.add("rest");
         stage.style.transform = fitted();
+        fit();
         return;
       }
+      // Back to the top, every turn open, at once.
       fig.classList.add("unfold-now");
       setFolded(false);
+      fig.classList.remove("rest");
+      turns.forEach((t) => setCollapsed(t, false));
+      win.scrollTop = 0;
       void fig.offsetWidth;
       fig.classList.remove("unfold-now");
       fig.classList.add("play");
@@ -934,6 +1089,9 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
         () => {},
       );
       foldTimer = window.setTimeout(() => setFolded(true), Number(fig.dataset.fit) * 1000);
+      room.forEach(([at, key]) => pageTimers.push(window.setTimeout(() => makeRoom(key), at * 1000)));
+      pageTimers.push(window.setTimeout(() => toRest(true), restAt * 1000));
+      followOutput();
       startTour();
     };
     fig.querySelector("[data-replay]")!.addEventListener("click", play);
@@ -1047,26 +1205,114 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     position: relative;
     margin: 0;
   }
-  /* Level with the caption at the top of the frame, in the room the captions leave at the side. */
-  .replay {
-    position: absolute;
-    top: 0.9rem;
-    right: 0;
-    z-index: 4;
-  }
-  /* The window frames the last stage; the track holds every stage, top to bottom.
-     The frame starts at the caption, so the fade only needs to cover the caption's top padding.
-     It eases with the views pane when that opens for Data, Outline and Context. */
+  /* The window: the conversation, top to bottom, scrolled by the script to follow its newest output.
+     At rest a reader may open a turn, so it scrolls if that runs past the bottom. */
   .window {
     position: relative;
     overflow: hidden;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
     transition: height 0.5s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  .window.scrolled {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
+  }
+  .wb.rest .window {
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
   .track {
     display: flex;
     flex-direction: column;
+    gap: 0.4rem;
+  }
+  /* ---- a turn: its one-line summary over its body; collapsed, the body closes and the summary opens ---- */
+  .turn {
+    display: grid;
+  }
+  .sum-row,
+  .fold {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 0.55s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  .sum-in,
+  .fold-in {
+    min-height: 0;
+    overflow: hidden;
+    transition: opacity 0.4s ease 0.15s, visibility 0s;
+  }
+  .turn.collapsed .fold,
+  .sum-row {
+    grid-template-rows: 0fr;
+  }
+  .turn.collapsed .fold-in,
+  .sum-in {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0s 0.55s;
+  }
+  /* At rest every summary shows, open or not, so it can close its turn again. */
+  .turn.collapsed .sum-row,
+  .wb.rest .sum-row {
+    grid-template-rows: 1fr;
+  }
+  .turn.collapsed .sum-in,
+  .wb.rest .sum-in {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.4s ease 0.15s, visibility 0s;
+  }
+  .sum {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    width: 100%;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--border-0);
+    border-radius: 8px;
+    background: var(--bg-1);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--fg-2);
+    text-align: left;
+    cursor: pointer;
+    transition: color var(--t-fast), border-color var(--t-fast);
+  }
+  .sum:hover {
+    border-color: var(--border-1);
+    color: var(--fg-0);
+  }
+  .sum:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .sum-who {
+    flex: none;
+  }
+  .sum-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-family: var(--font-ui);
+    font-size: 13px;
+    color: var(--fg-1);
+  }
+  .sum-text.mono {
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .sum-text :global(code) {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: #e8bd68;
+  }
+  .sum-chev {
+    transition: rotate 0.2s ease;
+  }
+  .sum[aria-expanded="true"] .sum-chev {
+    rotate: 180deg;
   }
   .card {
     border: 1px solid var(--border-0);
@@ -1082,7 +1328,7 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     color: var(--fg-2);
   }
   /* ---- the person's request: a chat message on the right ---- */
-  .stage-prompt {
+  .prompt-msg {
     display: grid;
     justify-items: end;
     gap: 0.3rem;
@@ -1104,7 +1350,6 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     color: var(--fg-0);
   }
   /* ---- between stages: what happens next, on the line that joins them ---- */
-  /* The side padding keeps a caption at the top of the frame clear of Replay. */
   .between {
     position: relative;
     display: flex;
@@ -1168,7 +1413,8 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
   .wb.fs .tab-code {
     display: block;
   }
-  .fs-btn {
+  .fs-btn,
+  .replay {
     flex: none;
     display: grid;
     place-items: center;
@@ -1179,9 +1425,18 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     cursor: pointer;
     transition: color var(--t-fast);
   }
-  .fs-btn:hover {
+  .replay {
+    width: auto;
+    padding: 0 0.7rem;
+    border-right: 1px solid var(--border-0);
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .fs-btn:hover,
+  .replay:hover {
     color: var(--fg-0);
   }
+  .replay:focus-visible,
   .fs-btn:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
@@ -1467,28 +1722,13 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     .legend,
     .wires,
     .window,
-    .view-canvas {
+    .view-canvas,
+    .sum-row,
+    .fold,
+    .sum-in,
+    .fold-in {
       transition: none !important;
     }
-  }
-  .btn {
-    border: 1px solid var(--border-1);
-    border-radius: var(--r-6);
-    background: none;
-    color: var(--fg-2);
-    font-family: var(--font-mono);
-    font-size: 12px;
-    padding: 0.2rem 0.65rem;
-    cursor: pointer;
-    transition: color var(--t-fast), border-color var(--t-fast);
-  }
-  .btn:hover {
-    color: var(--fg-0);
-    border-color: var(--accent);
-  }
-  .btn:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
   }
 
   .view-canvas {
@@ -1619,13 +1859,13 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     flex: 1;
     min-height: 0;
     height: auto !important;
+    overflow: hidden;
     -webkit-mask-image: none;
     mask-image: none;
     transition: none;
   }
   .wb.fs .track {
     height: 100%;
-    transform: none !important;
   }
   .wb.fs .track > :not(.canvas-card) {
     display: none;
@@ -1644,9 +1884,58 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     height: 100% !important;
     transition: none;
   }
-  .pane-code .code {
-    padding-block: 0.8rem;
+  /* ---- full screen's Code tab: models.rs on the left, flow.rs on the right, each scrolling on its own;
+     stacked (flow.rs first) where the screen is narrow. Large, for reading at a distance. ---- */
+  .wb .pane-code {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 1px;
+    overflow: hidden;
+    background: var(--border-0);
+  }
+  @media (min-width: 1100px) {
+    .wb .pane-code {
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    }
+    .file:nth-child(2) {
+      grid-column: 1;
+      grid-row: 1;
+    }
+  }
+  .file {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-1);
+  }
+  .file-tab {
+    flex: none;
+    align-self: flex-start;
+    padding: 0.45rem 1rem;
+    border-right: 1px solid var(--border-0);
+    border-bottom: 1px solid var(--bg-2);
+    box-shadow: inset 0 -2px 0 var(--accent);
+    background: var(--bg-2);
+    font-family: var(--font-mono);
     font-size: 13px;
+    color: var(--fg-0);
+  }
+  .file-src {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border-top: 1px solid var(--border-0);
+    margin-top: -1px;
+  }
+  .pane-code .code {
+    padding-block: 1rem;
+    font-size: clamp(14px, 0.6rem + 0.5vw, 17px);
+    line-height: 1.7;
+  }
+  .pane-code .no {
+    width: 3.2rem;
+    padding-right: 1.2rem;
   }
 
   .ico {
@@ -1723,7 +2012,11 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
   .unfold-now .slot,
   .unfold-now .node,
   .unfold-now .edge,
-  .unfold-now .stage {
+  .unfold-now .stage,
+  .unfold-now .sum-row,
+  .unfold-now .fold,
+  .unfold-now .sum-in,
+  .unfold-now .fold-in {
     transition: none !important;
   }
   /* a module call: a card with the let name, the function, and its typed boundary */
@@ -2216,10 +2509,15 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
   /* ================= the sequence ================= */
   /* The resting styles above are the last frame; .play runs the sequence from the top. */
   @media (prefers-reduced-motion: no-preference) {
-    .play .stage-prompt,
+    .play .prompt-msg,
     .play .between,
     .play .pl {
       animation: wb-line-in 0.4s var(--at) ease both;
+    }
+    /* The window shows what is below the newest output, so the cards wait for their turn too. */
+    .play .code-card,
+    .play .canvas-card {
+      animation: wb-line-in 0.4s var(--card-at) ease both;
     }
     .play .agent-plan {
       animation: wb-line-in 0.4s var(--plan-at) ease both;
