@@ -34,7 +34,7 @@ const how = [
         <div class="lede">
           <p>
             Functionary has AI agents write the mechanical parts of your
-            research process as code, assembled from trusted blocks.
+            research process as restricted code assembled from trusted blocks.
           </p>
           <ul>
             <li>
@@ -47,8 +47,14 @@ const how = [
               underneath matches what you see.
             </li>
             <li>
-              When something goes wrong, you fix the cause in the flow and
-              keep what already works.
+              You control the context each block receives. Inner agents only
+              get the data, instructions, and permissions they need to execute
+              their task.
+            </li>
+            <li>
+              When a result is wrong, the run record shows what each step
+              produced, so you can trace it to the step that caused it. You fix
+              that step, and the rest of the flow stays exactly as it was.
             </li>
           </ul>
         </div>
@@ -164,28 +170,31 @@ const how = [
 </style>
 
 <style>
-  /* The hero fills the first screen under the header. */
+  /* The hero fills the first screen under the header. Its content sits a little above
+     centre: more room below than above, so the top gap stays modest. */
   .hero {
     min-height: calc(100svh - 57px);
     display: grid;
     align-content: center;
-    padding-block: clamp(1.5rem, 1rem + 3vh, 3.5rem);
+    padding-block: clamp(1rem, 0.5rem + 1.5vh, 2rem) clamp(3rem, 2rem + 8vh, 9rem);
   }
-  /* Headline and lede side by side across the top; the workbench full width below. */
+  /* The headline and lede on the left; the workbench on the right, centred against them. */
   .hero-grid {
     display: grid;
-    gap: clamp(1.75rem, 1rem + 2.5vh, 3rem);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr);
+    gap: clamp(2rem, 1rem + 3vw, 5rem);
+    align-items: center;
   }
   .copy {
     min-width: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-    gap: clamp(2rem, 1rem + 3vw, 5rem);
-    align-items: end;
+    gap: clamp(1.5rem, 1rem + 1.5vw, 2.5rem);
   }
+  /* backwards, not both: a held transform would make .visual the containing block of the
+     workbench's fixed full-screen overlay (used where the Fullscreen API is missing). */
   .visual {
     min-width: 0;
-    animation: up 0.8s 0.2s ease both;
+    animation: up 0.8s 0.2s ease backwards;
   }
   .hero :global(.big) {
     font-size: clamp(2.6rem, 1.2rem + 3.4vw, 5.25rem);
@@ -200,24 +209,24 @@ const how = [
     animation: up 0.7s 0.4s ease both;
   }
   .lede {
-    max-width: 44rem;
+    max-width: 52rem;
   }
   .lede > p {
-    font-size: clamp(1.125rem, 1rem + 0.35vw, 1.3rem);
+    font-size: clamp(1.2rem, 0.95rem + 0.55vw, 1.6rem);
     line-height: 1.55;
     color: var(--fg-0);
   }
   .lede ul {
     list-style: none;
-    margin: var(--s-16) 0 0;
+    margin: var(--s-24) 0 0;
     padding: 0;
     display: grid;
-    gap: var(--s-10);
+    gap: var(--s-12);
   }
   .lede li {
     position: relative;
-    padding-left: 1.1rem;
-    font-size: clamp(1rem, 0.95rem + 0.2vw, 1.0625rem);
+    padding-left: 1.3rem;
+    font-size: clamp(1.0625rem, 0.85rem + 0.45vw, 1.35rem);
     line-height: 1.55;
     color: var(--fg-1);
   }
@@ -445,8 +454,8 @@ const how = [
     color: var(--fg-3);
   }
 
-  @media (max-width: 1000px) {
-    .copy {
+  @media (max-width: 1100px) {
+    .hero-grid {
       grid-template-columns: 1fr;
     }
   }
