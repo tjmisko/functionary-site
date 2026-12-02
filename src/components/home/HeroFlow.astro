@@ -26,6 +26,12 @@
  * summary is a button that opens its turn again. Under reduced motion only
  * the last frame is shown.
  *
+ * A collapsed summary is a chip sized to its text (capped, then truncated),
+ * on the side its turn speaks from: You on the right, where the prompt
+ * bubble sits; Agent and flow.rs on the left. Opened at rest, it widens back
+ * to the full width of its turn.
+ *
+ * The canvas (Canvas and Data, in page and full screen) pans by dragging and
  * Data turns each card of the folded canvas over to show the type it outputs
  * and that type's fields, in the flow's own shape: same order, same wires.
  * Type cards need more room than the cards, so they move to a layout of
@@ -762,9 +768,21 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     }));
     type Turn = (typeof turns)[number];
     const isCollapsed = (t: Turn) => t.el.classList.contains("collapsed");
+    // A shown summary eases between its chip width and the full width (width can't transition to fit-content everywhere).
     const setCollapsed = (t: Turn, on: boolean) => {
+      const animate =
+        !fig.classList.contains("unfold-now") &&
+        getComputedStyle(t.sumIn).visibility === "visible" &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const from = t.btn.offsetWidth;
       t.el.classList.toggle("collapsed", on);
       t.btn.setAttribute("aria-expanded", String(!on));
+      if (!animate) return;
+      const to = t.btn.offsetWidth;
+      if (from === to) return;
+      // The chip's cap would clip the width from the start, so it is lifted for the animation.
+      const maxWidth = `${Math.max(from, to)}px`;
+      t.btn.animate([{ width: `${from}px`, maxWidth }, { width: `${to}px`, maxWidth }], { duration: 550, easing: "cubic-bezier(0.45, 0, 0.2, 1)" });
     };
 
     // ---- the canvas camera: reading size while it builds, the whole flow after
@@ -1307,6 +1325,18 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     font-family: var(--font-mono);
     font-size: 0.9em;
     color: #e8bd68;
+  }
+  /* Collapsed, a summary is a chip as wide as its text (capped, then truncated), the chevron right after it;
+     You on the right like the prompt bubble, the agent's turns on the left. Open, it spans its turn. */
+  .turn.collapsed .sum {
+    width: fit-content;
+    max-width: min(32rem, 100%);
+  }
+  .turn.collapsed .sum-text {
+    flex: 0 1 auto;
+  }
+  .turn[data-turn="prompt"] .sum {
+    margin-left: auto;
   }
   .sum-chev {
     transition: rotate 0.2s ease;
