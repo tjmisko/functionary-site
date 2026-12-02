@@ -1,45 +1,118 @@
 ---
 /**
- * The hero workbench: a plan in text becomes a flow, and its flow.rs is
- * written beside it, then the flow runs once.
+ * The hero workbench, read top to bottom: a person's request, the agent's
+ * plan in reply, the flow.rs it writes, and the views Functionary draws from
+ * that code (Canvas, Data, Outline, Context) as tabs over one card.
  *
- * 1. A chat-style plan, five sentences, over the canvas.
- * 2. Each sentence lights up; its nodes appear on the canvas and the lines of
- *    flow.rs that declare them are written in the source pane.
- * 3. The wires draw, turn the executed colour as the run passes, and the run
- *    record fills in, one cell per source, one failed source kept.
+ * The flow is the one Functionary's authoring agent would write for the
+ * request, worked out with the agent's own instructions and catalog and
+ * admitted by the real save-path checker and the rustc type check
+ * (docs/hero-flow/). It pairs each source with the evidence questions for its
+ * topic, so each kind of evidence gets its own extraction, quote and check.
+ * Two things run ahead of the product: both tables carry a `topic` column, and
+ * the Map's body is factored into a module, `read_evidence`, which the checker
+ * refuses today (body_returns_module_call). The canvas builds expanded, then
+ * folds the body into its module card as it zooms out.
  *
- * The flow is composed the way the product's authoring agent composes flows
- * (functionary-agent-docs METHOD: a list of sources is a table and is mapped
- * over; per-item work goes in the Map body; joins and writes outside it) and
- * uses real block names. The flow.rs follows the product's flow language;
- * constant and struct names are the example's own. It has not been run
- * through the checker.
+ * The leadup moves down the figure: the request arrives, the plan streams in,
+ * the code is written, then the canvas builds with its camera following the
+ * build at reading size, zooms out to the whole flow, and the run passes
+ * along its wires. Then the tabs are shown in turn. Replay runs it again.
+ * Under reduced motion only the last frame is shown.
  *
- * Nodes follow the app's canvas card language: web/src/canvas/cards/
- * ir-card-style.css, cards/jigFrame.css, nodeFaces/jigs/jigs.css,
- * cards/nodeIcons.tsx, and bezier.ts for the wires. The canvas is laid out at
- * 1260 x 400 and scaled to fit its pane, so the wires are computed from the
- * laid-out nodes.
+ * Data turns each card of the folded canvas over to show the type it outputs
+ * and that type's fields, in the flow's own shape: same order, same wires.
+ * Type cards need more room than the cards, so they move to a layout of
+ * their own as they turn, the Map's frame widens round the module's, and the
+ * canvas eases out a little; the wires follow (see the Data view below).
+ * An enum field lists its values under it, and a Types card fades in below the
+ * flow, saying what each type is, with its fields.
  *
- * Plays once on load and holds; Replay runs it again. Under reduced motion
- * only the finished state is shown.
+ * The model's instructions are a setting of the Model block (ahead of the
+ * backend), so the Template's page shows only the input it builds.
+ *
+ * Cards follow the app's canvas: web/src/canvas/cards/ir-card-style.css,
+ * cards/jigFrame.css, nodeFaces/transforms (pill, and Template's large pill
+ * with its input rail), cards/IrFieldRows.tsx (the Map's row terminal).
+ * Titles are ours; the app shows the let name and block unless titles are set.
+ *
+ * Sizing: the canvas pane is only as tall as the folded flow needs at full
+ * width (plus a margin), so the resting frame has little empty grid; the
+ * build camera reads at a fixed scale and pans in both axes. Data, Outline
+ * and Context need more room, so the pane opens to the Data fit's height
+ * while one of them is shown.
+ *
+ * Hovering or focusing a wire shows the type that flows along it, as a
+ * struct (the app's schema badge on wire hover). Full screen shows the views
+ * card alone, fitted to the screen, with a flow.rs tab for the whole source;
+ * there is no leadup there.
  */
 
-// ---------------------------------------------------------------- timeline
-const STEP = (i: number) => 1.3 + i * 0.5; // each plan sentence lights and becomes its nodes
-const PLAN_END = 4.0;
-const WIRES = 4.05;
-const RUN = 4.8;
-const sec = (n: number) => `${n.toFixed(2)}s`;
+import HeroOutline from "./HeroOutline.astro";
+import HeroContext from "./HeroContext.astro";
+import { types, builtins, questions, extractionInput, type Field } from "./heroFlowData";
+import { typePopHtml, typeName, rustDecls, type TypeRef } from "./structPopover";
 
-// ---------------------------------------------------------------- the plan
-const plan = [
-  { text: "Take the reading list: one row per paper, report or article.", c: "var(--cat-source)" },
-  { text: "For each source, fetch it and pull out what it finds about output per hour, with a quote.", c: "var(--cat-extraction)" },
-  { text: "Keep a finding only if its quote appears in the source.", c: "var(--cat-human)" },
-  { text: "Join the findings with OECD productivity figures by country.", c: "var(--cat-transformation)" },
-  { text: "Draft the brief from the verified findings and save it.", c: "var(--cat-synthesis)" },
+// ---------------------------------------------------------------- timeline
+const W = 2330; // laid out expanded
+const W_MODULE = 1520; // once the Map's body is folded into its module
+const W_DATA = 1660; // the Data view's type cards are bigger than the cards they turn over from
+const H = 440;
+const H_DATA = 686; // the Data view's stage also holds the Types card below the flow; the view is width-bound, so this costs no zoom
+const PROMPT = 0.2; // the person's request arrives
+const PLAN = 1.3; // the agent's reply streams in, a line at a time
+const PLAN_STEP = 0.45;
+const STOP_CODE = 4.9; // the camera moves down to the program
+const CODE = 5.5; // flow.rs is written
+const CODE_STEP = 0.06;
+const STOP_VIEWS = 7.4; // the camera moves down to the views
+const FAN = 8.0;
+const BUILD = 8.5; // the canvas builds, one step at a time
+const BUILD_STEP = 0.34;
+const NODE = (step: number) => BUILD + step * BUILD_STEP;
+const FIT = NODE(9) + 0.6; // the body folds into its module as the canvas zooms out to the whole flow
+const FIT_FOR = 1.1;
+const RUN = FIT + FIT_FOR + 0.2;
+const TOUR = RUN + 2.4; // each view in turn, then back to the canvas
+const TOUR_EACH = 2.8;
+const PAN_FOR = 0.9;
+const sec = (n: number) => `${n.toFixed(2)}s`;
+// Where the canvas camera looks while each step builds (stage x, y). y matters only when the pane is shorter than the flow at reading scale.
+const CAMERA: [number, number, number][] = [
+  [NODE(0), 380, 215],
+  [NODE(2), 936, 200],
+  [NODE(4), 1366, 270],
+  [NODE(7), 1996, 260],
+];
+
+// ---------------------------------------------------------------- the request and the reply
+// The request is the analysis prompt in docs/hero-flow/authoring-prompt.md, shortened.
+const prompt =
+  "Using the four_day_week_sources and oecd_output_per_hour tables: for each source, pull out what it finds about output per hour, with the quote that supports it. Only keep a finding if its quote appears in the source. Then match the findings to the OECD figure for their country and write a one-page brief that cites a source for every claim. Save it as brief.md.";
+// The agent's opening reply, from the authoring session (docs/hero-flow/), lightly cut.
+type ReplyLine = { text: string; c?: string };
+const reply: ReplyLine[] = [
+  { text: "I'll build this as a flow that asks each source a fixed set of evidence questions, checks every quote against the page, and drafts the brief from the findings that pass." },
+  { text: "First, your sources and a table of evidence questions for this topic: output per hour, output per worker, hours actually worked, and self-reported productivity.", c: "var(--cat-source)" },
+  { text: "Next, each source is paired with its topic's questions. For every pair the flow reads the page, and a model fills in a typed finding: the direction, the figure, whether it was measured or surveyed, the study design, and a supporting quote.", c: "var(--cat-extraction)" },
+  { text: "Then a quote check confirms each quote appears word for word on the page. A finding whose quote isn't there is dropped.", c: "var(--cat-human)" },
+  { text: "Then the kept findings are matched to the OECD output-per-hour figure for their country.", c: "var(--cat-transformation)" },
+  { text: "Finally, a Draft writes the one-page brief, citing a source for every claim, and saves it as `brief.md`.", c: "var(--cat-synthesis)" },
+  { text: "Once it checks, I'll fold the per-pair steps into a module, `read_evidence`, so the flow reads at a glance.", c: "var(--fg-3)" },
+];
+const codeSpans = (t: string) => t.replace(/`([^`]+)`/g, "<code>$1</code>");
+
+// What happens between the stages.
+const steps = {
+  plan: "The agent plans the job in plain words.",
+  code: "Then it writes the plan as a program. Every call in it is a fixed block.",
+  views: "Functionary checks the program and derives views of it, so you can understand its high-level behavior and the flow of data without reading every line of code.",
+};
+const views = [
+  { id: "canvas", label: "Canvas" },
+  { id: "data", label: "Data" },
+  { id: "outline", label: "Outline" },
+  { id: "context", label: "Context" },
 ];
 
 // ---------------------------------------------------------------- the canvas
@@ -50,107 +123,163 @@ const icons: Record<string, string> = {
   swap: "M2 6h11l-3-3M14 10H3l3 3",
   filter: "M2 3h12L9.5 8.5V13l-3-1.5v-3z",
   sum: "M3 4h10M3 8h7M3 12h4",
+  join: "M3 4l5 4-5 4M13 4l-5 4 5 4",
+  tag: "M2 2h6l6 6-6 6-6-6zM5 5h.01",
+  tpl: "M3 2h10v12H3zM5 5h6M5 8h3M9 8h2M5 11h6",
 };
 type Node = {
   id: string;
-  kind: "table" | "source" | "block" | "transform" | "gate" | "egress" | "param";
+  kind: "table" | "source" | "block" | "transform" | "gate" | "egress" | "param" | "template";
   x: number;
   y: number;
   w?: number;
+  h?: number;
   title: string;
+  sub?: string;
   icon?: string;
   color?: string;
   model?: boolean;
   rows?: string[];
+  fields?: string[];
+  inputs?: string[];
   cols?: string[];
+  colWidths?: string;
   cells?: string[][];
+  wrap?: boolean;
   foot?: string;
+  out?: string;
+  body?: boolean;
   step: number;
 };
+// One center line (y 220) runs through the Map's ports and the cards that sit on it, so those wires are straight.
 const nodes: Node[] = [
-  { id: "reading", kind: "table", x: 8, y: 34, w: 168, title: "Reading list", icon: "table", color: "var(--cat-source)", cols: ["source_id", "country", "url"], cells: [["s01", "IS", "gov.is/…"], ["s02", "UK", "autonomy…"], ["s03", "ES", "valencia…"]], foot: "24 rows", step: 0 },
-  { id: "oecd", kind: "table", x: 8, y: 262, w: 168, title: "OECD productivity", icon: "table", color: "var(--cat-source)", cols: ["country", "output_per_hour"], cells: [["IS", "71.2"], ["UK", "64.8"]], foot: "38 rows", step: 3 },
-  { id: "param", kind: "param", x: 226, y: 117, title: "row", step: 1 },
-  { id: "fetch", kind: "source", x: 282, y: 100, w: 114, title: "Fetch page", icon: "doc", color: "var(--cat-source)", rows: ["row.url"], step: 1 },
-  { id: "format", kind: "transform", x: 414, y: 115, title: "Format", icon: "swap", step: 1 },
-  { id: "model", kind: "block", x: 508, y: 100, w: 160, title: "Extract finding", icon: "sum", color: "var(--cat-extraction)", model: true, rows: ["→ Finding"], step: 1 },
-  { id: "check", kind: "gate", x: 686, y: 111, w: 110, title: "CheckQuote", step: 2 },
-  { id: "join", kind: "transform", x: 852, y: 178, title: "Join", icon: "swap", step: 3 },
-  { id: "filter", kind: "transform", x: 932, y: 178, title: "Filter", icon: "filter", step: 2 },
-  { id: "draft", kind: "block", x: 1022, y: 163, w: 130, title: "Draft brief", icon: "sum", color: "var(--cat-synthesis)", model: true, rows: ["→ text"], step: 4 },
-  { id: "write", kind: "egress", x: 1168, y: 163, w: 84, title: "Write", icon: "write", color: "var(--cat-action)", rows: ["brief.md"], step: 4 },
+  { id: "sources", kind: "table", x: 188, y: 40, w: 196, title: "Sources", icon: "table", color: "var(--cat-source)", cols: ["source_id", "topic", "url"], cells: [["s01", "four_day…", "gov.is/…"], ["s02", "four_day…", "autonomy…"], ["s03", "four_day…", "valencia…"]], foot: "24 rows", out: "Table<Source>", step: 0 },
+  // The questions card is wide enough to read each question: its kind, and what to look for in up to two lines.
+  { id: "questions", kind: "table", x: 8, y: 206, w: 376, title: "Evidence questions", icon: "table", color: "var(--cat-source)", cols: ["kind", "look_for"], colWidths: "136px minmax(0, 1fr)", wrap: true, cells: questions.map((q) => [q.kind, q.look_for]), foot: "4 rows for this topic", out: "Table<Question>", step: 0 },
+  { id: "pair", kind: "transform", x: 420, y: 195, title: "Pair", sub: "inner · topic", icon: "join", inputs: ["left", "right"], out: "Table<Paired>", step: 1 },
+  { id: "row", body: true, kind: "param", x: 614, y: 66, w: 150, title: "row", fields: ["(whole row)", "source_id", "title", "publisher", "country", "url", "topic", "kind", "look_for", "answer", "counts_as"], out: "Paired", step: 2 },
+  { id: "page", body: true, kind: "source", x: 802, y: 164, w: 120, title: "Fetch page", icon: "doc", color: "var(--cat-source)", rows: ["row.url"], out: "Document", step: 3 },
+  { id: "plain", body: true, kind: "transform", x: 942, y: 181, title: "To text", icon: "swap", out: "Text", step: 3 },
+  { id: "tpl", body: true, kind: "template", x: 1078, y: 197, w: 260, h: 186, title: "Extraction prompt", icon: "tpl", inputs: ["kind", "look_for", "answer", "counts_as", "title", "publisher", "text"], out: "Text", step: 4 },
+  { id: "model", body: true, kind: "block", x: 1364, y: 250, w: 156, title: "Extract evidence", icon: "sum", color: "var(--cat-extraction)", model: true, rows: ["→ Evidence", "instructions: setting"], out: "Evidence", step: 5 },
+  { id: "check", body: true, kind: "gate", x: 1542, y: 272, w: 104, title: "Check", inputs: ["input", "source"], out: "bool", step: 6 },
+  { id: "keep", kind: "transform", x: 1718, y: 204, title: "Keep verified", icon: "filter", out: "Table<Finding>", step: 7 },
+  { id: "oecd", kind: "table", x: 1710, y: 296, w: 178, title: "OECD output per hour", icon: "table", color: "var(--cat-source)", cols: ["country", "output_per_hour"], cells: [["IS", "71.2"], ["UK", "64.8"]], foot: "38 rows", out: "Table<Productivity>", step: 8 },
+  { id: "match", kind: "transform", x: 1910, y: 195, title: "Match OECD", sub: "left · country", icon: "join", inputs: ["left", "right"], out: "Table<Matched>", step: 8 },
+  { id: "draft", kind: "block", x: 2068, y: 187, w: 132, title: "Draft brief", icon: "sum", color: "var(--cat-synthesis)", model: true, rows: ["→ text"], out: "Text", step: 9 },
+  { id: "write", kind: "egress", x: 2222, y: 187, w: 92, title: "Write", icon: "write", color: "var(--cat-action)", rows: ["brief.md"], out: "Receipt", step: 9 },
 ];
-const MAP = { x: 196, y: 34, w: 630, h: 196, step: 1 };
-const edges = [
-  ["reading", "map-in"],
-  ["param", "fetch"],
-  ["fetch", "format"],
-  ["format", "model"],
-  ["model", "check"],
+const MAP = { x: 576, y: 20, w: 1110, h: 400, step: 2 };
+// Folded: the frame keeps its brackets around one module card, and the cards after it close up.
+const FOLD = { w: 300, h: 140, module: { x: 620, y: 183, w: 212 } };
+const FOLD_SHIFT = MAP.x + FOLD.w - (MAP.x + MAP.w); // negative: how far the cards after the Map move
+const stepOf = (id: string) => (id.startsWith("map") ? MAP.step : nodes.find((n) => n.id === id.split(".")[0])!.step);
+const edges: [string, string][] = [
+  ["sources", "pair.left"],
+  ["questions", "pair.right"],
+  ["pair", "map-in"],
+  ["row.url", "page"],
+  ["page", "plain"],
+  ["row.kind", "tpl.kind"],
+  ["row.look_for", "tpl.look_for"],
+  ["row.answer", "tpl.answer"],
+  ["row.counts_as", "tpl.counts_as"],
+  ["row.title", "tpl.title"],
+  ["row.publisher", "tpl.publisher"],
+  ["plain", "tpl.text"],
+  ["tpl", "model"],
+  ["model", "check.input"],
+  ["plain", "check.source"],
   ["check", "map-out"],
-  ["map-out", "join"],
-  ["oecd", "join"],
-  ["join", "filter"],
-  ["filter", "draft"],
+  ["map-out", "keep"],
+  ["keep", "match.left"],
+  ["oecd", "match.right"],
+  ["match", "draft"],
   ["draft", "write"],
 ];
-const CELLS = 24;
-const FAILED = 9;
+const edgeAt = ([a, z]: [string, string]) => NODE(Math.max(stepOf(a), stepOf(z))) + 0.2;
+// The type each wire carries, shown when it is hovered or focused.
+const rowField = (f: string): TypeRef => ({ type: "String", note: `the row's ${f}` });
+const wireTypes: Record<string, TypeRef> = {
+  "sources>pair.left": { type: "Source", wrap: "Table" },
+  "questions>pair.right": { type: "Question", wrap: "Table" },
+  "pair>map-in": { type: "Paired", wrap: "Table" },
+  "row.url>page": rowField("url"),
+  "page>plain": { type: "Document" },
+  "row.kind>tpl.kind": rowField("kind"),
+  "row.look_for>tpl.look_for": rowField("look_for"),
+  "row.answer>tpl.answer": rowField("answer"),
+  "row.counts_as>tpl.counts_as": rowField("counts_as"),
+  "row.title>tpl.title": rowField("title"),
+  "row.publisher>tpl.publisher": rowField("publisher"),
+  "plain>tpl.text": { type: "Text", note: "the page as plain text" },
+  "tpl>model": { type: "Text", note: "the prompt" },
+  "model>check.input": { type: "String", note: "the quote (evidence.quote, a Result<String>)" },
+  "plain>check.source": { type: "Text", note: "the page as plain text" },
+  "check>map-out": { type: "Finding" },
+  "map-out>keep": { type: "Finding", wrap: "Table" },
+  "keep>match.left": { type: "Finding", wrap: "Table" },
+  "oecd>match.right": { type: "Productivity", wrap: "Table" },
+  "match>draft": { type: "Matched", wrap: "Table" },
+  "draft>write": { type: "Text", note: "the brief, in Markdown" },
+};
+const wireType = ([a, z]: [string, string]) => {
+  const t = wireTypes[`${a}>${z}`];
+  if (!t) throw new Error(`HeroFlow: no type for the wire ${a}>${z}`);
+  return t;
+};
+// The Template builds only the input; the instructions are the Model's setting.
+const tplText = extractionInput.split("\n");
+const tint = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\{(\w+)\}/g, '<span class="ph">{$1}</span>');
 
 // ---------------------------------------------------------------- flow.rs
-// Each line names the plan step that writes it; the struct declarations come last.
-const src: [string, number][] = [
-  ["fn read_source(row: Reading) -> Evidence {", 1],
-  ["    let page = UrlSource::new(FETCH).input(row.url);", 1],
-  ["    let plain = Format::new(PLAIN_TEXT).input(page.document);", 1],
-  ["    let finding = Model::<Finding>::new(EXTRACT_FINDING).input(plain.text);", 1],
-  ["    let found = CheckQuote::new(QUOTE_IN_SOURCE).input(finding.quote).source(plain.text);", 2],
-  ["    Evidence {", 1],
-  ["        source_id: row.source_id,", 1],
-  ["        country: row.country,", 1],
-  ["        direction: finding.direction,", 1],
-  ["        quote: finding.quote,", 1],
-  ["        quote_found: found.bool,", 2],
-  ["    }", 1],
-  ["}", 1],
-  ["", 0],
-  ["fn flow() {", 0],
-  ["    let sources: Table<Reading> = TableSource::new(READING_LIST).table;", 0],
-  ["    let evidence = Map::new(PER_SOURCE).over(sources).map(read_source);", 1],
-  ["    let productivity: Table<Productivity> = TableSource::new(OECD_PRODUCTIVITY).table;", 3],
-  ["    let weighed: Table<Weighed> = Join::new(BY_COUNTRY).left(evidence.table).right(productivity).table;", 3],
-  ["    let verified = Filter::new(QUOTE_VERIFIED).input(weighed);", 2],
-  ["    let brief = Draft::new(BRIEF).input(verified.table);", 4],
-  ["    let saved = Write::new(BRIEF_FILE).input(brief.text);", 4],
-  ["}", 0],
-  ["", 5],
-  ["enum Direction { Raises, Lowers, NoChange, Unclear }", 5],
-  ["struct Reading { source_id: String, country: String, url: String }", 5],
-  ["struct Finding { direction: Result<Direction>, quote: Result<String> }", 5],
-  ["struct Productivity { country: String, output_per_hour: String }", 5],
-  ["struct Evidence {", 5],
-  ["    source_id: String,", 5],
-  ["    country: String,", 5],
-  ["    direction: Result<Direction>,", 5],
-  ["    quote: Result<String>,", 5],
-  ["    quote_found: Result<bool>,", 5],
-  ["}", 5],
+// The two functions, flow() first. The struct and enum declarations above them are summarised in one line.
+const src = [
+  "// 9 types: Source, Question, Paired, ExtractionInput, Evidence, Finding, …",
+  "fn flow() {",
+  "    let sources: Table<Source> = TableSource::new(SOURCES).table;",
+  "    let questions: Table<Question> = TableSource::new(EVIDENCE_QUESTIONS).table;",
+  "    let pairs = Join::new(BY_TOPIC).left(sources).right(questions);",
+  "    let findings = Map::new(EACH_PAIR).over(pairs.table).map(read_evidence);",
+  "    let verified = Filter::new(KEEP_VERIFIED).input(findings.table);",
+  "    let oecd: Table<Productivity> = TableSource::new(OECD).table;",
+  "    let matched: Table<Matched> = Join::new(BY_COUNTRY).left(verified.table).right(oecd).table;",
+  "    let brief = Draft::new(BRIEF).input(matched);",
+  "    let saved = Write::new(BRIEF_MD).input(brief.text);",
+  "}",
+  "",
+  "fn read_evidence(row: Paired) -> Finding {",
+  "    let page = UrlSource::new(EACH_URL).input(row.url);",
+  "    let plain = Format::new(PLAIN_TEXT).input(page.document);",
+  "    let prompt = Template::new(EXTRACTION_PROMPT).input(ExtractionInput {",
+  "        kind: row.kind, look_for: row.look_for, answer: row.answer, counts_as: row.counts_as,",
+  "        title: row.title, publisher: row.publisher, text: plain.text,",
+  "    });",
+  "    let evidence = Model::<Evidence>::new(EXTRACT_FINDING).input(prompt.text);",
+  "    let found = CheckQuote::new(QUOTE_IN_SOURCE).input(evidence.quote).source(plain.text);",
+  "    Finding { source_id: row.source_id, kind: row.kind, change: evidence.change, quote_found: found.bool, .. }",
+  "}",
 ];
+// Full screen's flow.rs tab shows the whole file: the declarations in place of the summary line, then the functions.
+const fullSrc = [...rustDecls(), "", ...src.slice(1)];
 const blockColor: Record<string, string> = {
   TableSource: "var(--cat-source)",
   UrlSource: "var(--cat-source)",
   Map: "#eb9e40",
   Format: "var(--cat-transformation)",
+  Mutate: "var(--cat-transformation)",
   Join: "var(--cat-transformation)",
   Filter: "var(--cat-transformation)",
+  Template: "var(--cat-transformation)",
   Model: "var(--cat-extraction)",
   CheckQuote: "var(--cat-human)",
   Draft: "var(--cat-synthesis)",
   Write: "var(--cat-action)",
 };
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-/** A small highlighter for the flow subset: keywords, block names in their kind colour, constants, types. */
+/** A small highlighter for the flow subset: comments, keywords, block names in their kind colour, constants, types. */
 function highlight(line: string): string {
+  if (line.trimStart().startsWith("//")) return `<span class="cm">${esc(line)}</span>`;
   return esc(line).replace(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g, (w) => {
     if (["fn", "let", "struct", "enum"].includes(w)) return `<span class="kw">${w}</span>`;
     if (blockColor[w]) return `<span class="blk" style="color:${blockColor[w]}">${w}</span>`;
@@ -159,117 +288,362 @@ function highlight(line: string): string {
     return w;
   });
 }
-const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1);
+
+// ---------------------------------------------------------------- the Data view
+// Each card on the folded canvas turns over into a type card: what it outputs, and that type's fields.
+// The type cards are bigger than the cards they turn over from, so the Data view has its own layout:
+// each card moves to its place (x is the type card's left edge, cy its centre) and the canvas eases
+// out to W_DATA, keeping the flow's order and its wires, which re-route to the type cards. A step's
+// type card names the fields it passes on in one line and lists, marked +, the fields it adds, so
+// what each step does to the data is what stands out. The anchors let a wire land on the group of
+// fields that came from its card.
+const fieldsOf = (t: string) => types[t].fields!;
+const has = (t: string, name: string) => fieldsOf(t).some((f) => f.name === name);
+const addedBy = (from: string, to: string) => fieldsOf(to).filter((f) => !has(from, f.name));
+const keptBy = (from: string, to: string) => fieldsOf(to).filter((f) => has(from, f.name)).map((f) => f.name);
+const droppedBy = (from: string, to: string) => fieldsOf(from).filter((f) => !has(to, f.name)).map((f) => f.name);
+const variants = (t: string) => types[t].variants!.join(" · ");
+/** The enum a field's type names (`Change`, `Result<Basis>`), if any. */
+const enumOf = (type: string) => {
+  const name = type.replace(/^Result<(\w+)>$/, "$1");
+  return types[name]?.kind === "enum" ? name : null;
+};
+type TypeCard = {
+  title: string;
+  type: string;
+  carried?: { from: string; names: string; anchor?: string };
+  dropped?: string[];
+  rows?: Field[];
+  added?: { from?: string; anchor?: string };
+  note?: string;
+  x: number;
+  cy: number;
+  w: number;
+};
+const typeCards: Record<string, TypeCard> = {
+  sources: { title: "Sources", type: "Table<Source>", rows: fieldsOf("Source"), x: 8, cy: 112, w: 196 },
+  questions: { title: "Evidence questions", type: "Table<Question>", rows: fieldsOf("Question"), x: 8, cy: 314, w: 196 },
+  pair: {
+    title: "Pair",
+    type: "Table<Paired>",
+    carried: { from: "Source", names: fieldsOf("Source").map((f) => f.name).join(" · "), anchor: "left" },
+    rows: addedBy("Source", "Paired"),
+    added: { from: "Question", anchor: "right" },
+    x: 244,
+    cy: 220,
+    w: 204,
+  },
+  module: {
+    title: "findings · read_evidence",
+    type: "Paired → Finding",
+    carried: { from: "Paired", names: keptBy("Paired", "Finding").join(" · ") },
+    dropped: droppedBy("Paired", "Finding"),
+    rows: addedBy("Paired", "Finding"),
+    added: {},
+    x: 522,
+    cy: 238,
+    w: 262,
+  },
+  keep: { title: "Keep verified", type: "Table<Finding>", note: "Same fields; keeps rows where quote_found and change ≠ NotReported.", x: 860, cy: 220, w: 172 },
+  oecd: { title: "OECD output per hour", type: "Table<Productivity>", rows: fieldsOf("Productivity"), x: 860, cy: 356, w: 204 },
+  match: {
+    title: "Match OECD",
+    type: "Table<Matched>",
+    carried: { from: "Finding", names: "every field", anchor: "left" },
+    rows: types.Matched.fields!.filter((f) => f.name !== "…"),
+    added: { from: "Productivity", anchor: "right" },
+    note: "Result: absent where no country matched.",
+    x: 1100,
+    cy: 220,
+    w: 244,
+  },
+  draft: { title: "Draft brief", type: "Text", note: `${builtins.Text}: the brief, in Markdown.`, x: 1378, cy: 220, w: 128 },
+  write: { title: "Write", type: "Receipt", note: `${builtins.Receipt}.`, x: 1534, cy: 220, w: 118 },
+};
+// The Map's frame widens round the module's type card: brackets of 24px and a gap of 14px on each side.
+const MAP_DATA = { x: typeCards.module.x - 38, w: typeCards.module.w + 76 };
+const anchor = (a?: string) => (a ? ` data-anchor="${a}"` : "");
+/** A type card's face: the card, its type, then its fields, the fields it adds marked +, an enum's values under its field. */
+function typeBack(c: TypeCard): string {
+  const plus = !!c.added;
+  const rows = (c.rows ?? [])
+    .map((f) => {
+      const e = enumOf(f.type);
+      const row = `<div class="b-row${plus ? " added" : ""}"><span class="b-mark">${plus ? "+" : ""}</span><span class="b-name">${esc(f.name)}</span><span class="b-ty">${esc(f.type)}</span></div>`;
+      return e ? `${row}<div class="b-vals${plus ? " added" : ""}">${variants(e)}</div>` : row;
+    })
+    .join("");
+  return [
+    `<span class="b-title">${esc(c.title)}</span>`,
+    `<span class="b-type">${esc(c.type)}</span>`,
+    c.carried && `<div class="b-carried"${anchor(c.carried.anchor)}><span class="b-from">from ${c.carried.from}</span> ${esc(c.carried.names)}</div>`,
+    c.dropped && `<div class="b-dropped"><span class="b-from">drops</span> ${c.dropped.join(" · ")}</div>`,
+    rows && `<div class="b-rows"${anchor(c.added?.anchor)}>${c.added?.from ? `<span class="b-from">+ from ${c.added.from}</span>` : ""}${rows}</div>`,
+    c.note && `<div class="b-note">${esc(c.note)}</div>`,
+  ]
+    .filter(Boolean)
+    .join("");
+}
+
+// The Types card: below the flow in the Data view, each type in flow order with what it is and its fields.
+// Neighbouring fields of one type share it ("source_id, title: String"), so each type's fields fit a line or two.
+const LEGEND = { x: 8, y: 448, w: W_DATA - 16 };
+const legendOrder = ["Source", "Question", "Paired", "Evidence", "Finding", "Productivity", "Matched", "Change", "Basis"];
+const enumNotes: Record<string, string> = { Change: "the direction a source reports", Basis: "how the figure was measured" };
+const tyHtml = (t: string) => `<span class="lg-ty">${esc(t)}</span>`;
+function legendFields(t: string): string {
+  const d = types[t];
+  if (d.kind === "enum") return d.variants!.map((v) => `<span class="lg-val">${v}</span>`).join(" · ");
+  const groups: { names: string[]; type: string }[] = [];
+  for (const f of d.fields!) {
+    const last = groups[groups.length - 1];
+    if (last && last.type === f.type) last.names.push(f.name);
+    else groups.push({ names: [f.name], type: f.type });
+  }
+  return groups
+    .map((g) => (g.names[0] === "…" ? esc(g.type) : `<span class="lg-group">${g.names.join(", ")}: ${tyHtml(g.type)}</span>`))
+    .join(" · ");
+}
+const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: types[t].note ?? enumNotes[t], fields: legendFields(t) }));
 ---
 
-<figure class="wb" data-hero-flow aria-label="A five-sentence research plan written as text turns into a flow on the canvas, while its flow.rs source is written beside it. The flow reads a reading list table and maps over it: for each source it fetches the page, formats it as text, extracts a finding with a model and checks the quote against the source. The results are joined by country with an OECD productivity table, filtered to verified findings, drafted into a brief and written to a file. The flow then runs once; its record shows 23 sources read and one failed and kept.">
-  <div class="pane canvas-pane">
-    <div class="bar">
-      <span class="mode" aria-hidden="true"><span class="m-text">Plan in text</span><span class="m-flow">research-brief, as a flow</span></span>
-      <button type="button" class="replay" data-replay>Replay</button>
-    </div>
-    <div class="viewport" data-viewport>
-      <div class="stage" data-stage>
-        <svg class="wires" width="1260" height="400" aria-hidden="true">
-          {edges.map(([a, z], i) => (
-            <path data-edge={`${a}>${z}`} class="edge" pathLength="1" style={`--at:${sec(WIRES + i * 0.05)}; --run:${sec(RUN + 0.15 + i * 0.09)}`} />
+<figure
+  class="wb"
+  data-hero-flow
+  data-w={W}
+  data-w-module={W_MODULE}
+  data-w-data={W_DATA}
+  data-h={H}
+  data-h-data={H_DATA}
+  data-stops={JSON.stringify([[STOP_CODE, "code"], [STOP_VIEWS, "views"]])}
+  data-pan-for={PAN_FOR}
+  data-camera={JSON.stringify(CAMERA)}
+  data-fit={FIT}
+  data-fit-for={FIT_FOR}
+  data-tour={TOUR}
+  data-tour-each={TOUR_EACH}
+  data-view="canvas"
+  aria-label="A person asks for a research brief from two tables. The agent replies with a plan, then writes it as flow.rs, a program built from fixed blocks, and Functionary draws views from that program: a canvas, the data's type at each step, an outline, and what each step is given and can reach. On the canvas, each source is paired with the four evidence questions for its topic. For each pair, in a module called read_evidence, the page is fetched and turned into text, a template builds the extraction prompt from the question, a model extracts the evidence and its quote, and the quote is checked against the page. Verified findings are matched by country to OECD output per hour, drafted into a brief and written to a file."
+>
+  <button type="button" class="btn replay" data-replay>Replay</button>
+  <div class="window" data-window>
+    <div class="track" data-track>
+      <section class="stage-prompt" style={`--at:${sec(PROMPT)}`}>
+        <div class="who">You</div>
+        <p class="ask">{prompt}</p>
+      </section>
+
+      <div class="between" style={`--at:${sec(PLAN - 0.3)}`}><span>{steps.plan}</span></div>
+
+      <section class="card agent-plan" style={`--plan-at:${sec(PLAN - 0.1)}`}>
+        <header class="label"><span class="agent-dot" />Agent</header>
+        <div class="plan">
+          {reply.map((p, i) => (
+            <p class:list={["pl", { marked: p.c }]} style={`${p.c ? `--c:${p.c};` : ""} --at:${sec(PLAN + i * PLAN_STEP)}`} set:html={codeSpans(p.text)} />
           ))}
-        </svg>
-
-        <!-- the Map jig: amber rails and funnel brackets around its body -->
-        <div class="map" style={`left:${MAP.x}px; top:${MAP.y}px; width:${MAP.w}px; height:${MAP.h}px; --at:${sec(STEP(MAP.step) - 0.05)}`}>
-          <div class="map-body"></div>
-          <div class="bracket in" data-node="map-in"><span class="port in" /></div>
-          <div class="bracket out" data-node="map-out"><span class="port out" /></div>
-          <div class="map-head">
-            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d={icons.table} /></svg>
-            <span class="jg-title">Map</span>
-            <span class="jg-rule">each row</span>
-            <span class="jg-name">read_source</span>
-          </div>
         </div>
+      </section>
 
-        {nodes.map((n) => (
-          <div
-            class:list={["node", `kind-${n.kind}`]}
-            data-node={n.id}
-            style={`left:${n.x}px; top:${n.y}px; ${n.w ? `width:${n.w}px;` : ""} ${n.color ? `--node-color:${n.color};` : ""} --at:${sec(STEP(n.step))}`}
-          >
-            {n.kind === "transform" ? (
-              <div class="pill">
-                <svg class="ico teal" viewBox="0 0 16 16" aria-hidden="true"><path d={icons[n.icon!]} /></svg>
-                <span>{n.title}</span>
-              </div>
-            ) : n.kind === "param" ? (
-              <div class="term">{n.title}</div>
-            ) : n.kind === "gate" ? (
-              <div class="gate-head">{n.title}</div>
-            ) : (
-              <>
-                <div class="head">
-                  {n.icon && <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d={icons[n.icon]} /></svg>}
-                  <span class="title">{n.title}</span>
-                  {n.model && <span class="model" title="Calls a model" />}
-                </div>
-                {n.cols && (
-                  <div class="grid" style={`grid-template-columns: repeat(${n.cols.length}, minmax(0, 1fr))`}>
-                    {n.cols.map((c) => <span class="th">{c}</span>)}
-                    {n.cells!.flatMap((r) => r.map((c) => <span class="td">{c}</span>))}
-                  </div>
-                )}
-                {n.foot && <div class="foot">{n.foot}</div>}
-                {n.rows && (
-                  <div class="body">
-                    {n.rows.map((r) => <span class="row">{r}</span>)}
-                  </div>
-                )}
-              </>
-            )}
-            {!["table", "param"].includes(n.kind) && <span class="port in" />}
-            {n.kind !== "egress" && <span class="port out" />}
-          </div>
-        ))}
+      <div class="between" data-stop="code" style={`--at:${sec(CODE - 0.3)}`}><span>{steps.code}</span></div>
 
-        <div class="plan" aria-hidden="true">
-          <div class="bubble">
-            {plan.map((p, i) => (
-              <p style={`--c:${p.c}; --in:${sec(0.25 + i * 0.07)}; --at:${sec(STEP(i))}`}>{p.text}</p>
+      <section class="card code-card">
+        <header class="label">flow.rs</header>
+        <pre class="code"><code>{src.map((line, i) => (
+          <span class="ln" style={`--at:${sec(CODE + i * CODE_STEP)}`}><span class="no">{i + 1}</span><span class="tx" set:html={highlight(line) || " "} /></span>
+        ))}</code></pre>
+      </section>
+
+      <div class="between views-step" data-stop="views" style={`--at:${sec(FAN - 0.3)}`}><span>{steps.views}</span></div>
+
+      <section class="card canvas-card">
+        <div class="tabbar">
+          <div class="tabs" role="tablist" aria-label="Views of the flow">
+            {views.map((v) => (
+              <button type="button" role="tab" class="tab" data-tab={v.id} aria-selected={v.id === "canvas" ? "true" : "false"}>{v.label}</button>
             ))}
+            <!-- only in full screen: the whole source -->
+            <button type="button" role="tab" class="tab tab-code" data-tab="code" aria-selected="false">flow.rs</button>
           </div>
+          <button type="button" class="fs-btn" data-fullscreen aria-label="Full screen" title="Full screen">
+            <svg class="ico fs-enter" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" /></svg>
+            <svg class="ico fs-exit" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2v4H2M10 2v4h4M14 10h-4v4M2 10h4v4" /></svg>
+          </button>
         </div>
-      </div>
-    </div>
-    <div class="record" style={`--at:${sec(RUN)}`}>
-      <div class="rec-head">
-        <span>run record</span>
-        <span>23 read, 1 failed and kept</span>
-      </div>
-      <div class="cells">
-        {Array.from({ length: CELLS }, (_, i) => (
-          <span class:list={["cell", { failed: i === FAILED }]} style={`--at:${sec(RUN + 0.3 + i * 0.035)}`} />
-        ))}
-      </div>
-    </div>
-  </div>
+        <div class="panes" data-panes>
+          <div class="view-canvas" data-viewport>
+            <div class="stage" data-stage style={`width:${W}px; height:${H}px`}>
+              <svg class="wires" width={W} height={H}>
+                {edges.map((e, i) => {
+                  const inBody = [e[0], e[1]].some((id) => nodes.find((n) => n.id === id.split(".")[0])?.body);
+                  const t = wireType(e);
+                  return (
+                    <>
+                      {/* A wide invisible stroke to hover or focus; it comes first so it can light the wire after it. */}
+                      <path class:list={["hit", { "in-body": inBody }]} tabindex="0" role="img" aria-label={`Wire from ${e[0]} to ${e[1]}: ${typeName(t)}`} data-pop={typePopHtml(t)} />
+                      <path data-edge={`${e[0]}>${e[1]}`} class:list={["edge", { "in-body": inBody }]} aria-hidden="true" pathLength="1" style={`--at:${sec(edgeAt(e))}; --run:${sec(RUN + 0.06 * i)}`} />
+                    </>
+                  );
+                })}
+              </svg>
 
-  <div class="pane code-pane">
-    <div class="bar">
-      <span class="file">flow.rs</span>
-      <span class="rev">written by the agent</span>
+              <!-- the Map jig: amber rails and funnel brackets around its body -->
+              <div class="map" style={`left:${MAP.x}px; top:${MAP.y}px; --map-w:${MAP.w}px; --map-folded:${FOLD.w}px; --map-h:${MAP.h}px; --map-folded-h:${FOLD.h}px; --map-data-w:${MAP_DATA.w}px; --map-data-dx:${MAP_DATA.x - MAP.x}px; --at:${sec(NODE(MAP.step) - 0.05)}`}>
+                <div class="map-body"></div>
+                <div class="bracket in" data-node="map-in"><span class="port in" /></div>
+                <div class="bracket out" data-node="map-out"><span class="port out" /></div>
+                <div class="map-head">
+                  <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d={icons.table} /></svg>
+                  <span class="jg-title">Map</span>
+                  <span class="jg-rule">each row</span>
+                  <span class="jg-row">row: <span class="ty">Paired</span></span>
+                  <span class="jg-name">read_evidence</span>
+                </div>
+              </div>
+
+              <div class="slot module-slot placed" data-place={JSON.stringify([typeCards.module.x, typeCards.module.cy])} style={`left:${FOLD.module.x}px; top:${FOLD.module.y}px`}>
+                <div class="node kind-module" data-node="module" style={`width:${FOLD.module.w}px`}>
+                  <div class="front">
+                    <div class="mod-head">
+                      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3zM3 7h10M7 7v6" /></svg>
+                      <span class="title">findings</span>
+                      <span class="mod-fn">read_evidence</span>
+                    </div>
+                    <div class="mod-body">
+                      <span>Paired → Finding</span>
+                      <span class="mod-steps">5 steps · 1 model call</span>
+                    </div>
+                  </div>
+                  <div class="back" aria-hidden="true" style={`width:${typeCards.module.w}px`} set:html={typeBack(typeCards.module)} />
+                  <span class="port in" />
+                  <span class="port out" />
+                </div>
+              </div>
+
+              {nodes.map((n) => (
+                <div
+                  class:list={["slot", { "in-body": n.body, after: n.x > MAP.x + MAP.w, placed: !!typeCards[n.id] }]}
+                  data-place={typeCards[n.id] && JSON.stringify([typeCards[n.id].x, typeCards[n.id].cy])}
+                  style={`left:${n.x}px; top:${n.y}px; --at:${sec(NODE(n.step))}; --fold-shift:${FOLD_SHIFT}px; --to-module-x:${FOLD.module.x + FOLD.module.w / 2 - n.x}px; --to-module-y:${FOLD.module.y + 37 - n.y}px`}
+                >
+                  <div
+                    class:list={["node", `kind-${n.kind}`, { "has-sub": n.sub }]}
+                    data-node={n.id}
+                    style={`${n.w ? `width:${n.w}px;` : ""} ${n.h ? `height:${n.h}px;` : ""} ${n.color ? `--node-color:${n.color};` : ""}`}
+                  >
+                    <div class="front">
+                      {n.kind === "transform" ? (
+                        <>
+                          <div class="pill">
+                            <svg class="ico teal" viewBox="0 0 16 16" aria-hidden="true"><path d={icons[n.icon!]} /></svg>
+                            <span>{n.title}</span>
+                          </div>
+                          {n.sub && <div class="xform-sub">{n.sub}</div>}
+                        </>
+                      ) : n.kind === "template" ? (
+                        <>
+                          <div class="tpl-head">
+                            <svg class="ico teal" viewBox="0 0 16 16" aria-hidden="true"><path d={icons.tpl} /></svg>
+                            <span>{n.title}</span>
+                          </div>
+                          <div class="tpl-rail-head">Inputs</div>
+                          <div class="tpl-page">
+                            {tplText.map((t) => <div class="tpl-line" set:html={tint(t) || "&nbsp;"} />)}
+                          </div>
+                        </>
+                      ) : n.kind === "param" ? (
+                        <>
+                          <div class="term">{n.title}</div>
+                          <div class="fields">
+                            {n.fields!.map((name) => (
+                              <div class:list={["field", { whole: name.startsWith("(") }]}>
+                                <span class="f-name">{name}</span>
+                                <span class="f-dot" data-node={`${n.id}.${name}`} />
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      ) : n.kind === "gate" ? (
+                        <div class="gate-head">{n.title}</div>
+                      ) : (
+                        <>
+                          <div class="head">
+                            {n.icon && <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d={icons[n.icon]} /></svg>}
+                            <span class="title">{n.title}</span>
+                            {n.model && <span class="model" title="Calls a model" />}
+                          </div>
+                          {n.cols && (
+                            <div class:list={["grid", { wrap: n.wrap }]} style={`grid-template-columns: ${n.colWidths ?? `repeat(${n.cols.length}, minmax(0, 1fr))`}`}>
+                              {n.cols.map((c) => <span class="th">{c}</span>)}
+                              {n.cells!.flatMap((r) => r.map((c) => <span class="td">{c}</span>))}
+                            </div>
+                          )}
+                          {n.foot && <div class="foot">{n.foot}</div>}
+                          {n.rows && (
+                            <div class="body">
+                              {n.rows.map((r) => <span class="row">{r}</span>)}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    {typeCards[n.id] && <div class="back" aria-hidden="true" style={`width:${typeCards[n.id].w}px`} set:html={typeBack(typeCards[n.id])} />}
+                    {n.kind === "template"
+                      ? n.inputs!.map((p, i) => (
+                          <span class="rail-in" style={`top:${40 + i * 20}px`}>
+                            <span class="port in" data-node={`${n.id}.${p}`} />
+                            <span class="rail-name">{p}</span>
+                          </span>
+                        ))
+                      : n.inputs
+                        ? n.inputs.map((p, i) => (
+                            <span class="port in multi" style={`top:calc(50% + ${(i - (n.inputs!.length - 1) / 2) * 14}px)`} data-node={`${n.id}.${p}`} />
+                          ))
+                        : !["table", "param"].includes(n.kind) && <span class="port in" />}
+                    {!["egress", "param"].includes(n.kind) && <span class="port out" />}
+                  </div>
+                </div>
+              ))}
+
+              <!-- the Data view's Types card: what each type is, in flow order -->
+              <div class="legend" aria-hidden="true" style={`left:${LEGEND.x}px; top:${LEGEND.y}px; width:${LEGEND.w}px`}>
+                <div class="lg-head">Types <span>what each step's data is, in flow order</span></div>
+                <div class="lg-grid">
+                  {legend.map((t) => (
+                    <>
+                      <span class="lg-name">{t.name}{t.kind === "enum" && <span class="lg-kind"> enum</span>}</span>
+                      <span class="lg-note">{t.note}</span>
+                      <span class:list={["lg-fields", { "lg-enum": t.kind === "enum" }]} set:html={t.fields} />
+                    </>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane pane-outline"><HeroOutline /></div>
+          <div class="pane pane-context"><HeroContext /></div>
+          <div class="pane pane-code">
+            <pre class="code"><code>{fullSrc.map((line, i) => (
+              <span class="ln"><span class="no">{i + 1}</span><span class="tx" set:html={highlight(line) || " "} /></span>
+            ))}</code></pre>
+          </div>
+          <!-- the wire popover: placed by the script inside the panes, so it is never cut off by the card -->
+          <div class="wpop" data-wpop aria-hidden="true"></div>
+        </div>
+      </section>
     </div>
-    <pre class="code" tabindex="0" aria-label="flow.rs"><code>{src.map(([line, step], i) => (
-      <span class="ln" style={`--at:${sec(codeAt(step) + (i % 6) * 0.02)}`}><span class="no">{i + 1}</span><span class="tx" set:html={highlight(line) || " "} /></span>
-    ))}</code></pre>
   </div>
 </figure>
 
 <script>
-  /** The canvas's bezier (web/src/canvas/bezier.ts): horizontal handles, at least 50 out. */
+  /** The canvas's bezier, with handles in proportion to the gap so close cards get a short, plain S. */
   function bezier(sx: number, sy: number, dx: number, dy: number) {
-    const off = Math.max(Math.abs(dx - sx) * 0.5, 50);
+    if (Math.abs(dy - sy) < 1) return `M ${sx} ${sy} L ${dx} ${dy}`;
+    const off = Math.max(Math.abs(dx - sx) * 0.5, 12);
     return `M ${sx} ${sy} C ${sx + off} ${sy}, ${dx - off} ${dy}, ${dx} ${dy}`;
   }
-  // A node's position in stage pixels, whether it sits on the stage or inside the Map.
+  // An element's box in stage pixels, whether it sits on the stage, in a slot or inside the Map.
+  // A slot's `translate` (the cards closing up as the Map folds, or moving to their Data places) is read as it transitions.
   function box(stage: HTMLElement, el: HTMLElement) {
     let x = 0;
     let y = 0;
@@ -277,42 +651,392 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
     while (e && e !== stage) {
       x += e.offsetLeft;
       y += e.offsetTop;
+      if ((e.classList.contains("slot") && !e.classList.contains("in-body")) || e.classList.contains("map")) {
+        const [tx = "0", ty = "0"] = getComputedStyle(e).translate.split(" ");
+        x += parseFloat(tx) || 0;
+        y += parseFloat(ty) || 0;
+      }
       e = e.offsetParent as HTMLElement | null;
     }
     return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+  }
+  // A wire meets a port dot at its centre, and a card at its edge.
+  const isDot = (el: HTMLElement) => el.classList.contains("port") || el.classList.contains("f-dot");
+  // In the Data view a wire meets the type card on the back: at the group of fields named by the port
+  // (data-anchor) if it has one, else at its middle. The back is centred on its card, so turning the card
+  // over leaves it where it is laid out.
+  function typeBox(stage: HTMLElement, id: string) {
+    const [base, port] = id.split(".");
+    const back = stage.querySelector<HTMLElement>(`[data-node="${base}"] > .back`);
+    if (!back) return null;
+    const n = box(stage, back.parentElement!);
+    const w = back.offsetWidth;
+    const x = n.x + n.w / 2 - w / 2;
+    const y = n.y + n.h / 2 - back.offsetHeight / 2;
+    const a = port ? back.querySelector<HTMLElement>(`[data-anchor="${port}"]`) : null;
+    return a ? { x, y: y + a.offsetTop, w, h: a.offsetHeight } : { x, y, w, h: back.offsetHeight };
   }
 
   function mount(fig: HTMLElement) {
     const viewport = fig.querySelector<HTMLElement>("[data-viewport]")!;
     const stage = fig.querySelector<HTMLElement>("[data-stage]")!;
-    const W = 1260;
-    const H = 400;
+    const win = fig.querySelector<HTMLElement>("[data-window]")!;
+    const track = fig.querySelector<HTMLElement>("[data-track]")!;
+    const W_FULL = Number(fig.dataset.w);
+    const W_MODULE = Number(fig.dataset.wModule);
+    const W_DATA = Number(fig.dataset.wData);
+    let W = W_MODULE;
+    const H = Number(fig.dataset.h);
+    const H_DATA = Number(fig.dataset.hData);
+    const panes = fig.querySelector<HTMLElement>("[data-panes]")!;
+    const stops: [number, string][] = JSON.parse(fig.dataset.stops!);
+    const camera: [number, number, number][] = JSON.parse(fig.dataset.camera!);
+    const panFor = Number(fig.dataset.panFor);
+    const fitAt = Number(fig.dataset.fit);
+    const fitFor = Number(fig.dataset.fitFor);
+    // The frame starts at the views caption; the window's short top fade covers the caption's own padding.
+    const peek = 0;
+    const isFs = () => fig.classList.contains("fs");
 
+    // ---- the canvas camera: reading size while it builds, the whole flow after
+    let vw = 0;
+    let vh = 0;
+    const fitScale = () => Math.min(vw / W, vh / H);
+    // Reading size is set for legibility, not by the pane's height (which is sized for the folded flow):
+    // near stage size, never so close that the pane shows less than ~700 stage px across.
+    const readScale = () => Math.min(1, Math.max(0.85, vh / H), vw / 700);
+    // Pans to (cx, cy), kept inside the stage; centred on an axis the stage fits.
+    const look = (cx: number, cy: number, k: number) => {
+      W = W_FULL;
+      const tx = Math.min(0, Math.max(vw - W * k, vw / 2 - cx * k));
+      const ty = H * k <= vh ? (vh - H * k) / 2 : Math.min(0, Math.max(vh - H * k, vh / 2 - cy * k));
+      return `translate(${tx}px, ${ty}px) scale(${k})`;
+    };
+    const fitted = () => {
+      W = fig.classList.contains("folded") ? W_MODULE : W_FULL;
+      const k = fitScale();
+      return `translate(${(vw - W * k) / 2}px, ${(vh - H * k) / 2}px) scale(${k})`;
+    };
+
+    // ---- the page camera: each stop brings a stage's caption to the top of the window
+    const topOf = (name: string) => {
+      const el = track.querySelector<HTMLElement>(`[data-stop="${name}"]`)!;
+      return el.getBoundingClientRect().top - track.getBoundingClientRect().top;
+    };
+    // ---- the Data view: the folded canvas eases out to W_DATA, and each card moves to its type card's place
+    // The stage's `scale` and `translate` compose with the camera's `transform`, so they turn the folded fit into the Data fit.
+    // The Data fit centres H_DATA (the flow and the Types card below it), not H.
+    const zoomForData = () => {
+      const k = Math.min(vw / W_MODULE, vh / H);
+      const kd = Math.min(vw / W_DATA, vh / H_DATA);
+      const r = kd / k;
+      const tx = (vw - W_DATA * kd) / 2 - r * ((vw - W_MODULE * k) / 2);
+      const ty = (vh - H_DATA * kd) / 2 - r * ((vh - H * k) / 2);
+      stage.style.setProperty("--data-k", String(r));
+      stage.style.setProperty("--data-tx", `${tx}px`);
+      stage.style.setProperty("--data-ty", `${ty}px`);
+    };
+    const place = () => {
+      stage.querySelectorAll<HTMLElement>("[data-place]").forEach((slot) => {
+        const [x, cy]: [number, number] = JSON.parse(slot.dataset.place!);
+        const node = slot.querySelector<HTMLElement>(":scope > .node")!;
+        const back = node.querySelector<HTMLElement>(":scope > .back")!;
+        slot.style.setProperty("--data-dx", `${x + back.offsetWidth / 2 - (slot.offsetLeft + node.offsetLeft + node.offsetWidth / 2)}px`);
+        slot.style.setProperty("--data-dy", `${cy - (slot.offsetTop + node.offsetTop + node.offsetHeight / 2)}px`);
+      });
+    };
+    const typed = () => fig.dataset.view === "data" && fig.classList.contains("folded");
+
+    // The pane's height. On the canvas: the folded flow fitted to the width, plus a margin, so the resting
+    // frame has little empty grid. Data, Outline and Context get the Data fit's height (width-bound), which
+    // they need to be legible; the pane eases between the two (CSS).
+    const MIN_VH = 220;
+    const paneHeight = () => {
+      const compact = Math.max(MIN_VH, Math.round(((vw * H) / W_MODULE) * 1.08));
+      if (fig.dataset.view === "canvas") return compact;
+      return Math.max(compact, Math.round(((vw * H_DATA) / W_DATA) * 1.02));
+    };
+
+    let offsets: number[] = [];
     const fit = () => {
-      const k = viewport.clientWidth / W;
-      stage.style.transform = `scale(${k})`;
-      viewport.style.height = `${H * k}px`;
+      vw = viewport.clientWidth;
+      // Full screen: the pane fills the card (CSS), the track does not move, the window is not sized.
+      if (isFs()) {
+        viewport.style.height = "";
+        win.style.height = "";
+        vh = viewport.clientHeight;
+        stage.style.transform = fitted();
+        zoomForData();
+        place();
+        return;
+      }
+      vh = paneHeight();
+      // The pane may be mid-transition, so the track's height is taken with the pane at its new height.
+      const trackH = track.scrollHeight - viewport.offsetHeight + vh;
+      viewport.style.height = `${vh}px`;
+      stage.style.transform = fitted();
+      zoomForData();
+      place();
+      const last = topOf(stops[stops.length - 1][1]);
+      const frame = trackH - last + peek;
+      win.style.height = `${frame}px`;
+      const most = trackH - frame;
+      offsets = stops.map(([, name]) => -Math.min(most, Math.max(0, topOf(name) - peek)));
+      track.style.transform = `translateY(${offsets[offsets.length - 1]}px)`;
     };
     const wire = () => {
+      const data = typed();
       stage.querySelectorAll<SVGPathElement>("[data-edge]").forEach((p) => {
         const [a, z] = p.dataset.edge!.split(">");
-        const A = box(stage, stage.querySelector<HTMLElement>(`[data-node="${a}"]`)!);
-        const Z = box(stage, stage.querySelector<HTMLElement>(`[data-node="${z}"]`)!);
-        p.setAttribute("d", bezier(A.x + A.w, A.y + A.h / 2, Z.x, Z.y + Z.h / 2));
+        const A = stage.querySelector<HTMLElement>(`[data-node="${a}"]`)!;
+        const Z = stage.querySelector<HTMLElement>(`[data-node="${z}"]`)!;
+        const aType = data ? typeBox(stage, a) : null;
+        const zType = data ? typeBox(stage, z) : null;
+        const a1 = aType ?? box(stage, A);
+        const z1 = zType ?? box(stage, Z);
+        const sx = !aType && isDot(A) ? a1.x + a1.w / 2 : a1.x + a1.w;
+        const dx = !zType && isDot(Z) ? z1.x + z1.w / 2 : z1.x;
+        const d = bezier(sx, Math.round(a1.y + a1.h / 2), dx, Math.round(z1.y + z1.h / 2));
+        p.setAttribute("d", d);
+        p.previousElementSibling?.setAttribute("d", d); // its hit path
       });
     };
 
+    fig.classList.add("folded");
     fit();
     wire();
-    new ResizeObserver(fit).observe(viewport);
-    document.fonts?.ready.then(wire);
+    new ResizeObserver(fit).observe(win);
+    document.fonts?.ready.then(() => {
+      fit();
+      wire();
+    });
 
-    fig.querySelector("[data-replay]")!.addEventListener("click", () => {
+    // The fold: the body's cards go into the module card, the cards after it close up.
+    let following = 0;
+    const follow = (ms: number) => {
+      const until = performance.now() + ms;
+      cancelAnimationFrame(following);
+      const step = () => {
+        wire();
+        if (performance.now() < until) following = requestAnimationFrame(step);
+      };
+      step();
+    };
+    const setFolded = (on: boolean) => {
+      fig.classList.toggle("folded", on);
+      follow(1300);
+    };
+
+    let anims: Animation[] = [];
+    const ease = "cubic-bezier(0.45, 0, 0.2, 1)";
+    const moveCameras = () => {
+      anims.forEach((a) => a.cancel());
+      // The page: hold on a stage, move down to the next, hold again.
+      const total = stops[stops.length - 1][0] + panFor;
+      const frames: Keyframe[] = [{ offset: 0, transform: "translateY(0px)" }];
+      let y = 0;
+      stops.forEach(([at], i) => {
+        frames.push({ offset: at / total, transform: `translateY(${y}px)`, easing: ease });
+        y = offsets[i];
+        frames.push({ offset: (at + panFor) / total, transform: `translateY(${y}px)` });
+      });
+      anims.push(track.animate(frames, { duration: total * 1000, fill: "forwards" }));
+
+      // The canvas: follow the build at reading size, then zoom out to the whole flow.
+      const end = fitAt + fitFor;
+      const k = readScale();
+      const cam: Keyframe[] = [{ offset: 0, transform: look(camera[0][1], camera[0][2], k) }];
+      camera.forEach(([at, cx, cy], i) => {
+        const [, px, py] = i === 0 ? camera[0] : camera[i - 1];
+        cam.push({ offset: Math.max(0, at - 0.5) / end, transform: look(px, py, k), easing: ease });
+        cam.push({ offset: at / end, transform: look(cx, cy, k) });
+      });
+      const [, lx, ly] = camera[camera.length - 1];
+      cam.push({ offset: fitAt / end, transform: look(lx, ly, k), easing: ease });
+      fig.classList.add("folded");
+      cam.push({ offset: 1, transform: fitted() });
+      fig.classList.remove("folded");
+      anims.push(stage.animate(cam, { duration: end * 1000, fill: "forwards" }));
+    };
+
+    // ---- the views: tabs over the canvas; after the run the leadup shows each in turn
+    const tabs = [...fig.querySelectorAll<HTMLButtonElement>("[data-tab]")];
+    // flow.rs is a tab only in full screen, so the leadup's tour leaves it out.
+    const tourTabs = tabs.filter((t) => t.dataset.tab !== "code");
+    // Into or out of Data, the wires jump to their new ends, so they are hidden for the turn and then follow the cards.
+    let rewiring = 0;
+    const show = (view: string) => {
+      const was = typed();
+      const wasCanvas = fig.dataset.view === "canvas";
+      fig.dataset.view = view;
+      tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === view)));
+      hidePop();
+      // The pane is shorter on the canvas than on the other views (paneHeight).
+      if ((view === "canvas") !== wasCanvas) fit();
+      if (typed() === was) return;
+      fig.classList.add("rewiring");
+      follow(1300);
+      clearTimeout(rewiring);
+      rewiring = window.setTimeout(() => fig.classList.remove("rewiring"), 450);
+    };
+    // The Data view reads the folded flow, so asking for it mid-leadup skips to the last frame.
+    const finish = () => {
+      anims.forEach((a) => a.cancel());
+      clearTimeout(foldTimer);
+      fig.classList.remove("play");
+      setFolded(true);
+      stage.style.transform = fitted();
+    };
+    let tour: number[] = [];
+    const stopTour = () => {
+      tour.forEach(clearTimeout);
+      tour = [];
+    };
+    const startTour = () => {
+      const at = Number(fig.dataset.tour);
+      const each = Number(fig.dataset.tourEach);
+      const order = [...tourTabs.slice(1).map((t) => t.dataset.tab!), tourTabs[0].dataset.tab!];
+      order.forEach((view, i) => tour.push(window.setTimeout(() => show(view), (at + i * each) * 1000)));
+    };
+    tabs.forEach((t) =>
+      t.addEventListener("click", () => {
+        stopTour();
+        if (t.dataset.tab === "data" && !fig.classList.contains("folded")) finish();
+        show(t.dataset.tab!);
+      }),
+    );
+
+    let foldTimer = 0;
+    const play = () => {
+      stopTour();
+      clearTimeout(foldTimer);
+      show("canvas");
       fig.classList.remove("play");
       void fig.offsetWidth;
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setFolded(true);
+        stage.style.transform = fitted();
+        return;
+      }
+      fig.classList.add("unfold-now");
+      setFolded(false);
+      void fig.offsetWidth;
+      fig.classList.remove("unfold-now");
       fig.classList.add("play");
+      moveCameras();
+      // Once the camera has landed, hand the stage back to fit(), so a later resize or a taller pane refits it.
+      const camAnim = anims[anims.length - 1];
+      camAnim.finished.then(
+        () => {
+          stage.style.transform = fitted();
+          camAnim.cancel();
+        },
+        () => {},
+      );
+      foldTimer = window.setTimeout(() => setFolded(true), Number(fig.dataset.fit) * 1000);
+      startTour();
+    };
+    fig.querySelector("[data-replay]")!.addEventListener("click", play);
+
+    // ---- full screen: the views card alone, an exploration mode with no leadup
+    // The figure is the element made full screen, so every rule keyed on it (folded, data-view) still applies.
+    // Without the Fullscreen API it becomes a fixed overlay over the page instead.
+    const fsBtn = fig.querySelector<HTMLButtonElement>("[data-fullscreen]")!;
+    let overlay = false;
+    const setFs = (on: boolean) => {
+      if (on === isFs()) return;
+      fig.classList.toggle("fs", on);
+      const label = on ? "Exit full screen" : "Full screen";
+      fsBtn.setAttribute("aria-label", label);
+      fsBtn.title = label;
+      document.documentElement.style.overflow = on && overlay ? "hidden" : "";
+      if (!on) overlay = false;
+      hidePop();
+      // Back to the figure at rest: its canvas, folded and fitted.
+      if (!on) show("canvas");
+      fit();
+      wire();
+    };
+    const enterFs = () => {
+      stopTour();
+      finish();
+      const useOverlay = () => {
+        overlay = true;
+        setFs(true);
+      };
+      if (!fig.requestFullscreen) return useOverlay();
+      fig.requestFullscreen().catch(useOverlay);
+    };
+    const exitFs = () => {
+      if (document.fullscreenElement === fig) document.exitFullscreen();
+      else setFs(false);
+    };
+    fsBtn.addEventListener("click", () => (isFs() ? exitFs() : enterFs()));
+    document.addEventListener("fullscreenchange", () => {
+      if (document.fullscreenElement === fig) setFs(true);
+      else if (!overlay) setFs(false);
     });
-    fig.classList.add("play");
+    // Esc leaves the overlay too (the Fullscreen API handles it itself).
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && overlay) setFs(false);
+    });
+
+    // ---- wire types: hovering or focusing a wire shows the type it carries, kept inside the panes
+    function placePop(x: number, y: number) {
+      const pr = panes.getBoundingClientRect();
+      wpop.style.maxWidth = `${Math.max(pr.width - 16, 120)}px`;
+      // The popover can't be scrolled (it ignores the pointer), so a struct taller than the pane goes to two columns.
+      wpop.classList.remove("cols");
+      wpop.style.maxHeight = "";
+      if (wpop.offsetHeight > pr.height - 16) wpop.classList.add("cols");
+      wpop.style.maxHeight = `${Math.max(pr.height - 16, 60)}px`;
+      const w = wpop.offsetWidth;
+      const h = wpop.offsetHeight;
+      const gap = 14;
+      const px = x - pr.left;
+      const py = y - pr.top;
+      // Below and right of the pointer; flipped where it would cross the edge; then shifted inside.
+      let left = px + gap + w > pr.width - 8 ? px - gap - w : px + gap;
+      let top = py + gap + h > pr.height - 8 ? py - gap - h : py + gap;
+      left = Math.max(8, Math.min(left, pr.width - 8 - w));
+      top = Math.max(8, Math.min(top, pr.height - 8 - h));
+      wpop.style.left = `${left}px`;
+      wpop.style.top = `${top}px`;
+    }
+    const wpop = fig.querySelector<HTMLElement>("[data-wpop]")!;
+    let popFor: Element | null = null;
+    function hidePop() {
+      popFor = null;
+      wpop.classList.remove("on");
+    }
+    function showPop(hit: SVGPathElement, x: number, y: number) {
+      if (popFor !== hit) {
+        popFor = hit;
+        wpop.innerHTML = hit.dataset.pop ?? "";
+      }
+      wpop.classList.add("on");
+      placePop(x, y);
+    }
+    const wires = stage.querySelector<SVGSVGElement>(".wires")!;
+    const hitOf = (t: EventTarget | null) => (t instanceof SVGPathElement && t.classList.contains("hit") ? t : null);
+    wires.addEventListener("pointermove", (e) => {
+      const hit = hitOf(e.target);
+      if (hit) showPop(hit, e.clientX, e.clientY);
+    });
+    // A tap focuses the wire, so on touch the popover stays until focus moves on.
+    wires.addEventListener("pointerout", (e) => {
+      if (e.pointerType !== "touch" && hitOf(e.target) && popFor === e.target) hidePop();
+    });
+    // Keyboard (and a tap): the popover opens at the wire's middle.
+    wires.addEventListener("focusin", (e) => {
+      const hit = hitOf(e.target);
+      if (!hit) return;
+      const r = hit.getBoundingClientRect();
+      showPop(hit, r.left + r.width / 2, r.top + r.height / 2);
+    });
+    wires.addEventListener("focusout", hidePop);
+
+    play();
   }
 
   document.querySelectorAll<HTMLElement>("[data-hero-flow]").forEach(mount);
@@ -320,64 +1044,434 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
 
 <style>
   .wb {
+    position: relative;
     margin: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
-    border: 1px solid var(--border-0);
-    border-radius: 14px;
-    overflow: hidden;
-    background: var(--bg-1);
-    box-shadow: 0 40px 90px -50px rgba(0, 0, 0, 0.9);
   }
-  .pane {
-    min-width: 0;
+  /* Level with the caption at the top of the frame, in the room the captions leave at the side. */
+  .replay {
+    position: absolute;
+    top: 0.9rem;
+    right: 0;
+    z-index: 4;
+  }
+  /* The window frames the last stage; the track holds every stage, top to bottom.
+     The frame starts at the caption, so the fade only needs to cover the caption's top padding.
+     It eases with the views pane when that opens for Data, Outline and Context. */
+  .window {
+    position: relative;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
+    transition: height 0.5s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  .track {
     display: flex;
     flex-direction: column;
   }
-  .canvas-pane {
+  .card {
+    border: 1px solid var(--border-0);
+    border-radius: 12px;
+    background: var(--bg-1);
+    overflow: hidden;
+  }
+  .label {
+    padding: 0.4rem 0.8rem;
+    border-bottom: 1px solid var(--border-0);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--fg-2);
+  }
+  /* ---- the person's request: a chat message on the right ---- */
+  .stage-prompt {
+    display: grid;
+    justify-items: end;
+    gap: 0.3rem;
+    padding-top: 0.25rem;
+  }
+  .who {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--fg-3);
+  }
+  .ask {
+    max-width: 88%;
+    padding: 0.7rem 0.95rem;
+    border: 1px solid var(--border-1);
+    border-radius: 14px 14px 4px 14px;
+    background: var(--bg-2);
+    font-size: clamp(0.88rem, 0.78rem + 0.25vw, 1.02rem);
+    line-height: 1.5;
+    color: var(--fg-0);
+  }
+  /* ---- between stages: what happens next, on the line that joins them ---- */
+  /* The side padding keeps a caption at the top of the frame clear of Replay. */
+  .between {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    padding: 0.9rem min(5.5rem, 18%);
+  }
+  .between::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    border-left: 1px dashed var(--border-1);
+  }
+  .between span {
+    position: relative;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid var(--border-0);
+    border-radius: 999px;
+    background: var(--bg-0);
+    font-size: clamp(0.8rem, 0.74rem + 0.2vw, 0.92rem);
+    color: var(--fg-1);
+  }
+  .between.views-step {
+    padding-bottom: 0.75rem;
+  }
+  .between.views-step span {
+    max-width: 40rem;
+    border-radius: 12px;
+    text-align: center;
+  }
+  .agent-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 0.45rem;
+    border-radius: 50%;
+    background: var(--accent);
+    vertical-align: 1px;
+  }
+  /* The views: a tab bar across the card, one tab where each branch of the fan lands. */
+  .canvas-card {
+    border-color: var(--border-1);
+    box-shadow: 0 30px 70px -40px rgba(0, 0, 0, 0.9);
+  }
+  .tabbar {
+    display: flex;
+    border-bottom: 1px solid var(--border-0);
+  }
+  /* Columns follow the tabs shown, so flow.rs takes one only in full screen. */
+  .tabs {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .tab-code {
+    display: none;
+  }
+  .wb.fs .tab-code {
+    display: block;
+  }
+  .fs-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.4rem;
+    border: 0;
+    background: none;
+    color: var(--fg-2);
+    cursor: pointer;
+    transition: color var(--t-fast);
+  }
+  .fs-btn:hover {
+    color: var(--fg-0);
+  }
+  .fs-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .fs-exit,
+  .wb.fs .fs-enter {
+    display: none;
+  }
+  .wb.fs .fs-exit {
+    display: block;
+  }
+  .tab {
+    padding: 0.5rem 0.5rem;
+    border: 0;
+    border-right: 1px solid var(--border-0);
+    background: none;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--fg-2);
+    cursor: pointer;
+    transition: color var(--t-fast), background var(--t-fast);
+  }
+  .tab:hover {
+    color: var(--fg-0);
+  }
+  .tab[aria-selected="true"] {
+    color: var(--fg-0);
+    background: var(--bg-2);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .panes {
+    position: relative;
+  }
+  .view-canvas {
     background-color: var(--bg-0);
     background-image:
       linear-gradient(var(--canvas-grid) 1px, transparent 1px),
       linear-gradient(90deg, var(--canvas-grid) 1px, transparent 1px);
     background-size: 20px 20px;
   }
-  /* The source pane takes the canvas pane's height and scrolls inside it. */
-  .code-pane {
-    contain: size;
-    border-left: 1px solid var(--border-0);
+  /* Outline and Context cover the canvas; Data flips the canvas's cards. */
+  .pane {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
     background: var(--bg-1);
-  }
-  .bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s-12);
-    padding: 0.6rem 1rem;
-    border-bottom: 1px solid var(--border-0);
-    background: var(--bg-1);
-    font-family: var(--font-mono);
-    font-size: 13px;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0s 0.3s;
+    font-size: clamp(0.85rem, 0.75rem + 0.25vw, 1rem);
+    line-height: 1.5;
     color: var(--fg-1);
   }
-  .mode {
-    position: relative;
+  [data-view="outline"] .pane-outline,
+  [data-view="context"] .pane-context,
+  [data-view="code"] .pane-code {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.3s ease, visibility 0s;
   }
-  .m-flow {
-    position: absolute;
-    left: 0;
-    top: 0;
-    white-space: nowrap;
+  /* ---- Data: each card turns over into its type card and moves to its place (the Data view, above) ---- */
+  .front {
+    backface-visibility: hidden;
   }
-  .m-text {
+  .folded[data-view="data"] .node:has(> .back) {
+    transform: rotateY(180deg);
+    /* The node's own border and background are not on .front, so clear them or they show round the back. */
+    border-color: transparent;
+    background: transparent;
+  }
+  .folded[data-view="data"] .jg-name {
+    display: none;
+  }
+  .node > .port {
+    transition: opacity 0.3s ease;
+  }
+  .folded[data-view="data"] .node > .port {
     opacity: 0;
   }
-  .file {
-    color: var(--fg-0);
+  .slot.placed {
+    transition: translate 1s cubic-bezier(0.45, 0, 0.2, 1);
   }
-  .rev {
+  .wb.folded[data-view="data"] .slot.placed {
+    translate: var(--data-dx) var(--data-dy);
+  }
+  .wb.folded[data-view="data"] .map {
+    width: var(--map-data-w);
+    height: var(--map-h);
+    translate: var(--map-data-dx) 0;
+  }
+  .jg-row {
+    display: none;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--fg-2);
+  }
+  .jg-row .ty {
+    color: #e8bd68;
+  }
+  .folded[data-view="data"] .jg-row {
+    display: inline;
+  }
+  /* transform follows the pane as it opens or closes between views (fit). */
+  .stage {
+    transition: scale 1s cubic-bezier(0.45, 0, 0.2, 1), translate 1s cubic-bezier(0.45, 0, 0.2, 1), transform 0.5s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  .wb.folded[data-view="data"] .stage {
+    scale: var(--data-k);
+    translate: var(--data-tx) var(--data-ty);
+  }
+  .wires {
+    transition: opacity 0.3s ease;
+  }
+  .rewiring .wires {
+    opacity: 0;
+    transition: none;
+  }
+  /* Centred on its card, so the turn (about the card's centre) leaves it where it is laid out;
+     1px proud of the card's own face once turned. */
+  .back {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 12px 10px;
+    border: 1px solid color-mix(in srgb, var(--node-color, var(--fg-2)) 70%, transparent);
+    border-radius: 8px;
+    background: var(--bg-1);
+    box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.9);
+    translate: -50% -50%;
+    transform: rotateY(180deg) translateZ(1px);
+    backface-visibility: hidden;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--fg-2);
+  }
+  .kind-transform > .back {
+    --node-color: var(--cat-transformation);
+  }
+  .kind-module > .back {
+    border-color: color-mix(in srgb, #eb9e40 60%, var(--border-1));
+  }
+  .back :global(.b-title) {
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    color: var(--fg-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .back :global(.b-type) {
+    margin-top: -5px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #e8bd68;
+    white-space: nowrap;
+  }
+  .back :global(.b-from) {
     color: var(--fg-3);
   }
-  .replay {
+  .back :global(.b-dropped) {
+    color: var(--fg-3);
+  }
+  .back :global(.b-rows) {
+    display: grid;
+  }
+  .back :global(.b-rows > .b-from) {
+    color: color-mix(in srgb, var(--cat-extraction) 70%, var(--fg-2));
+  }
+  .back :global(.b-row) {
+    display: flex;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+  }
+  .back :global(.b-mark) {
+    flex: none;
+    width: 9px;
+    font-weight: 700;
+    color: var(--cat-extraction);
+  }
+  .back :global(.b-mark:empty) {
+    display: none;
+  }
+  .back :global(.b-name) {
+    color: var(--fg-1);
+  }
+  .back :global(.b-row.added .b-name) {
+    color: var(--fg-0);
+  }
+  .back :global(.b-ty) {
+    margin-left: auto;
+    padding-left: 10px;
+    color: color-mix(in srgb, #e8bd68 80%, var(--fg-2));
+  }
+  /* an enum field's values, under the field */
+  .back :global(.b-vals) {
+    margin: -1px 0 3px;
+    font-size: 10.5px;
+    line-height: 14px;
+    color: var(--fg-3);
+  }
+  .back :global(.b-vals.added) {
+    padding-left: 13px;
+  }
+  /* ---- Data: the Types card fades in below the flow, tipping up as the cards turn ---- */
+  .legend {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    padding: 8px 14px 10px;
+    border: 1px solid var(--border-1);
+    border-radius: 8px;
+    background: var(--bg-1);
+    box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.9);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 17px;
+    color: var(--fg-1);
+    opacity: 0;
+    visibility: hidden;
+    transform: perspective(1400px) rotateX(-60deg);
+    transform-origin: 50% 0;
+    transition: opacity 0.3s ease, transform 0.6s cubic-bezier(0.45, 0, 0.2, 1), visibility 0s 0.6s;
+  }
+  .wb.folded[data-view="data"] .legend {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity 0.4s ease 0.4s, transform 0.6s cubic-bezier(0.45, 0, 0.2, 1) 0.4s, visibility 0s;
+  }
+  .lg-head {
+    margin-bottom: 4px;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--fg-0);
+  }
+  .lg-head span {
+    margin-left: 8px;
+    font-weight: 400;
+    color: var(--fg-3);
+  }
+  .lg-grid {
+    display: grid;
+    grid-template-columns: 116px 440px minmax(0, 1fr);
+    column-gap: 16px;
+  }
+  .lg-name {
+    font-weight: 600;
+    color: #e8bd68;
+    white-space: nowrap;
+  }
+  .lg-kind {
+    font-weight: 400;
+    color: var(--fg-3);
+  }
+  .lg-note {
+    font-family: var(--font-ui);
+    font-size: 12px;
+    color: var(--fg-2);
+  }
+  .lg-fields :global(.lg-ty) {
+    color: color-mix(in srgb, #e8bd68 80%, var(--fg-2));
+  }
+  .lg-fields.lg-enum {
+    color: var(--fg-2);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .node,
+    .slot,
+    .map,
+    .stage,
+    .legend,
+    .wires,
+    .window,
+    .view-canvas {
+      transition: none !important;
+    }
+  }
+  .btn {
     border: 1px solid var(--border-1);
     border-radius: var(--r-6);
     background: none;
@@ -388,27 +1482,24 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
     cursor: pointer;
     transition: color var(--t-fast), border-color var(--t-fast);
   }
-  .replay:hover {
+  .btn:hover {
     color: var(--fg-0);
     border-color: var(--accent);
   }
-  .replay:focus-visible,
-  .code:focus-visible {
+  .btn:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
 
-  .viewport {
+  .view-canvas {
     position: relative;
-    height: 400px;
-    margin-top: 0.75rem;
+    overflow: hidden;
+    transition: height 0.5s cubic-bezier(0.45, 0, 0.2, 1);
   }
   .stage {
     position: absolute;
     left: 0;
     top: 0;
-    width: 1260px;
-    height: 400px;
     transform-origin: 0 0;
   }
   .wires {
@@ -416,11 +1507,146 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
     inset: 0;
     overflow: visible;
     z-index: 1;
+    pointer-events: none;
   }
   .edge {
     fill: none;
     stroke: rgba(106, 166, 129, 0.95);
     stroke-width: 2;
+    transition: stroke-width 0.12s ease;
+  }
+  /* A wire's hit path: wide and invisible. visibleStroke, so hiding it (below) also stops it catching the pointer. */
+  .hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 14;
+    pointer-events: visibleStroke;
+    outline: none;
+  }
+  /* The leadup's animations hold the wire's colour, so the highlight is in its width and glow. */
+  .hit:hover + .edge,
+  .hit:focus-visible + .edge {
+    stroke-width: 3.5;
+    filter: drop-shadow(0 0 3px rgba(106, 166, 129, 0.7));
+  }
+  /* No popovers for wires that are folded away, or in Data, where the cards show the types themselves. */
+  .folded .hit.in-body,
+  .folded[data-view="data"] .hit {
+    visibility: hidden;
+  }
+
+  /* ---- the wire popover: the type a wire carries, as a struct (the Outline's popover) ---- */
+  .wpop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 8;
+    width: max-content;
+    min-width: 11rem;
+    padding: 0.4rem 0.6rem;
+    overflow: auto;
+    border: 1px solid var(--border-1);
+    border-radius: 5px;
+    background: var(--bg-0);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--fg-2);
+    white-space: nowrap;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.12s ease, visibility 0s 0.12s;
+    pointer-events: none;
+  }
+  .wpop.on {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 0.12s ease;
+  }
+  .wpop.cols {
+    columns: 2;
+    column-gap: 1.6rem;
+  }
+  .wpop :global(.tp-line) {
+    display: block;
+    break-inside: avoid;
+  }
+  .wpop :global(b) {
+    font-weight: 600;
+    color: #e8bd68;
+  }
+  .wpop :global(.tp-head) {
+    margin-bottom: 0.2rem;
+  }
+  .wpop :global(.tp-wrap),
+  .wpop :global(.tp-kw) {
+    color: var(--fg-3);
+  }
+  .wpop :global(.tp-field) {
+    padding-left: 1.1em;
+    color: var(--fg-1);
+  }
+  .wpop :global(.tp-ty) {
+    color: var(--fg-2);
+  }
+  .wpop :global(.tp-vals) {
+    padding-left: 2.2em;
+    color: var(--fg-3);
+    white-space: normal;
+  }
+  .wpop :global(.tp-note) {
+    margin-top: 0.15rem;
+    font-family: var(--font-ui);
+    color: var(--fg-3);
+    white-space: normal;
+  }
+
+  /* ---- full screen: the views card alone, filling the screen (also the overlay when there is no Fullscreen API) ---- */
+  .wb.fs {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(0.5rem, 0.25rem + 1vw, 1.25rem);
+    background: var(--bg-0);
+  }
+  .wb.fs .replay {
+    display: none;
+  }
+  .wb.fs .window {
+    flex: 1;
+    min-height: 0;
+    height: auto !important;
+    -webkit-mask-image: none;
+    mask-image: none;
+    transition: none;
+  }
+  .wb.fs .track {
+    height: 100%;
+    transform: none !important;
+  }
+  .wb.fs .track > :not(.canvas-card) {
+    display: none;
+  }
+  .wb.fs .canvas-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .wb.fs .panes {
+    flex: 1;
+    min-height: 0;
+  }
+  .wb.fs .view-canvas {
+    height: 100% !important;
+    transition: none;
+  }
+  .pane-code .code {
+    padding-block: 0.8rem;
+    font-size: 13px;
   }
 
   .ico {
@@ -441,6 +1667,98 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
   .map {
     position: absolute;
     z-index: 0;
+    width: var(--map-w);
+    height: var(--map-h);
+    translate: 0 0;
+    transition: width 1s cubic-bezier(0.45, 0, 0.2, 1), height 1s cubic-bezier(0.45, 0, 0.2, 1), translate 1s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  /* Folded, the frame narrows round the module card and closes in on the centre line. */
+  .folded .map {
+    width: var(--map-folded);
+    height: var(--map-folded-h);
+    translate: 0 calc((var(--map-h) - var(--map-folded-h)) / 2);
+  }
+  .folded .jg-name {
+    opacity: 0;
+  }
+  /* ---- the fold: the body's cards go into the module card; the cards after it close up ---- */
+  .slot.after {
+    transition: translate 1s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  .folded .slot.after {
+    translate: var(--fold-shift) 0;
+  }
+  /* The build animates the slot's opacity, so the fold fades the card inside it. */
+  .slot.in-body {
+    transition: translate 0.8s cubic-bezier(0.45, 0, 0.2, 1), scale 0.8s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  .slot.in-body > .node {
+    transition: transform 0.6s cubic-bezier(0.45, 0, 0.2, 1), opacity 0.6s ease 0.2s;
+  }
+  .folded .slot.in-body {
+    translate: var(--to-module-x) var(--to-module-y);
+    scale: 0.2;
+    pointer-events: none;
+  }
+  .folded .slot.in-body > .node {
+    opacity: 0;
+  }
+  .edge.in-body {
+    transition: opacity 0.4s ease;
+  }
+  .folded .edge.in-body {
+    opacity: 0;
+  }
+  .slot.module-slot {
+    opacity: 0;
+    scale: 0.9;
+    transition: opacity 0.4s ease, scale 0.5s cubic-bezier(0.2, 0.75, 0.15, 1), translate 1s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  .folded .slot.module-slot {
+    opacity: 1;
+    scale: 1;
+    transition-delay: 0.6s, 0.6s, 0s;
+  }
+  .unfold-now .map,
+  .unfold-now .slot,
+  .unfold-now .node,
+  .unfold-now .edge,
+  .unfold-now .stage {
+    transition: none !important;
+  }
+  /* a module call: a card with the let name, the function, and its typed boundary */
+  .kind-module {
+    border: 1px solid color-mix(in srgb, #eb9e40 55%, var(--border-1));
+    border-radius: 10px;
+    background: var(--bg-2);
+  }
+  .mod-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 10px 4px;
+    color: #e8bd68;
+  }
+  .mod-head .title {
+    color: var(--fg-0);
+  }
+  .mod-fn {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: #e8bd68;
+  }
+  .mod-body {
+    display: grid;
+    gap: 1px;
+    padding: 0 10px 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--fg-1);
+  }
+  .mod-steps {
+    font-size: 10px;
+    color: var(--fg-3);
   }
   .map-body {
     position: absolute;
@@ -483,6 +1801,7 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
     gap: 10px;
     padding: 0 12px;
     color: #e8bd68;
+    white-space: nowrap;
   }
   .map-head .ico {
     width: 13px;
@@ -505,9 +1824,16 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
   }
 
   /* ---- cards (cards/ir-card-style.css) ---- */
-  .node {
+  /* A slot places a card and builds it in; the card inside flips to show its data. */
+  .slot {
     position: absolute;
     z-index: 2;
+    perspective: 900px;
+  }
+  .node {
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.6s cubic-bezier(0.45, 0, 0.2, 1), border-color 0.3s ease, background-color 0.3s ease;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 11px;
     background: var(--bg-2);
@@ -552,6 +1878,11 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
     color: var(--fg-1);
     white-space: nowrap;
   }
+  /* a setting under the block's output (the model's instructions) */
+  .row + .row {
+    font-size: 10px;
+    color: var(--fg-2);
+  }
   /* sources, tables and writes: square, outlined in their colour */
   .kind-source,
   .kind-table,
@@ -590,6 +1921,15 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
   .td {
     color: var(--fg-1);
   }
+  /* a table whose text wraps: up to two lines a cell, then an ellipsis */
+  .grid.wrap .td {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    line-height: 1.3;
+  }
   .foot {
     padding: 4px 9px 5px;
     background: var(--bg-1);
@@ -614,16 +1954,137 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
     color: var(--fg-0);
     white-space: nowrap;
   }
-  /* jig body terminal: a dashed pill */
-  .kind-param {
-    border: 1px dashed var(--border-1);
-    border-radius: 999px;
+  /* a chain's second line (transforms.css .nf-xform-sub) */
+  .kind-transform.has-sub {
+    border-radius: 16px;
+  }
+  .xform-sub {
+    margin-top: -5px;
+    padding: 0 16px 7px 31px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--fg-2);
+    white-space: nowrap;
+  }
+  /* Template (transforms.css): a large pill, its inputs named on a rail at the left,
+     the text on a dog-eared page with the placeholders tinted */
+  .kind-template {
+    border: 1px solid var(--border-1);
+    border-radius: 24px;
+    background: var(--bg-3);
+  }
+  .tpl-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 16px 0;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--fg-0);
+  }
+  .tpl-rail-head {
+    position: absolute;
+    left: 16px;
+    top: 30px;
+    font-size: 8.5px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--fg-2);
+  }
+  .rail-in {
+    position: absolute;
+    left: 0;
+    width: 84px;
+    height: 0;
+  }
+  .rail-in .port.in {
+    top: 0;
+  }
+  .rail-name {
+    position: absolute;
+    left: 16px;
+    top: 0;
+    transform: translateY(-50%);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: color-mix(in srgb, var(--cat-transformation) 80%, var(--fg-0));
+    white-space: nowrap;
+  }
+  .tpl-page {
+    position: absolute;
+    left: 92px;
+    right: 14px;
+    top: 34px;
+    bottom: 14px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-1);
+    border-radius: 4px 12px 4px 4px;
     background: var(--bg-1);
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    line-height: 1.45;
+    color: var(--fg-1);
+    overflow: hidden;
+  }
+  .tpl-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tpl-page :global(.ph) {
+    color: color-mix(in srgb, var(--cat-transformation) 85%, var(--fg-0));
+  }
+  .port.in.multi {
+    transform: translateY(-50%);
+  }
+  /* jig body terminal (ir-card-style.css: terminal, IrFieldRows): a dashed card,
+     one row and one output per field of the item */
+  .kind-param {
+    border: 1px dashed #3a4049;
+    border-radius: 12px;
+    background: rgba(28, 33, 40, 0.95);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
   }
   .term {
     padding: 3px 12px;
     font-size: 12px;
-    color: var(--fg-2);
+    color: #8a909a;
+  }
+  .fields {
+    display: flex;
+    flex-direction: column;
+    padding: 0 0 6px;
+  }
+  .field {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 8px;
+    min-height: 20px;
+    padding: 0 14px 0 12px;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .f-name {
+    color: #b8bdc7;
+  }
+  .field.whole .f-name,
+  .f-type {
+    color: #8a909a;
+  }
+  .f-dot {
+    position: absolute;
+    right: -6px;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    background: rgba(28, 33, 40, 0.95);
+    transform: translateY(-50%);
   }
   /* gate: a hexagon outline the wire passes through, title in the human colour */
   .kind-gate {
@@ -631,7 +2092,6 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
     border: 0;
     border-radius: 0;
     background: none;
-    isolation: isolate;
   }
   .kind-gate::before,
   .kind-gate::after {
@@ -676,71 +2136,44 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
     right: -6px;
   }
 
-  /* ---- the plan in text ---- */
+  /* ---- the agent's plan: a reply, numbered, each step marked in its block's colour ---- */
   .plan {
-    position: absolute;
-    left: 150px;
-    right: 150px;
-    top: 40px;
-    z-index: 5;
-    pointer-events: none;
-    opacity: 0;
-  }
-  .bubble {
-    padding: 22px 28px;
-    border: 1px solid var(--border-1);
-    border-radius: 14px 14px 14px 4px;
-    background: var(--bg-1);
-    box-shadow: var(--shadow-xl);
-  }
-  .bubble p {
-    font-size: 19px;
-    line-height: 1.55;
-    color: var(--fg-1);
-    padding: 4px 10px;
-    margin: 0 -10px;
-    border-radius: 6px;
-  }
-
-  /* ---- the run record ---- */
-  .record {
-    margin-top: auto;
-    padding: 0.75rem 1rem 1rem;
-  }
-  .rec-head {
-    display: flex;
-    justify-content: space-between;
-    padding-top: 0.6rem;
-    border-top: 1px solid var(--border-1);
-    font-family: var(--font-mono);
-    font-size: 12px;
-    color: var(--fg-2);
-  }
-  .cells {
-    margin-top: 0.55rem;
+    padding: 0.7rem 0.95rem 0.85rem;
     display: grid;
-    grid-template-columns: repeat(24, minmax(0, 1fr));
-    gap: 5px;
+    gap: 0.3rem;
+    font-size: clamp(0.88rem, 0.78rem + 0.25vw, 1.02rem);
+    line-height: 1.5;
+    color: var(--fg-1);
   }
-  .cell {
-    height: 14px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--success) 60%, var(--bg-2));
+  .pl {
+    position: relative;
   }
-  .cell.failed {
-    background: var(--danger);
+  .pl.marked {
+    padding-left: 1.1rem;
+  }
+  .pl.marked::before {
+    content: "";
+    position: absolute;
+    left: 0.1rem;
+    top: 0.25em;
+    bottom: 0.25em;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--c);
+  }
+  .plan :global(code) {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    color: #e8bd68;
   }
 
-  /* ---- flow.rs: wraps long lines under their indent rather than scrolling sideways ---- */
+  /* ---- flow.rs: secondary, small; long lines wrap under their indent ---- */
   .code {
-    flex: 1;
-    min-height: 0;
     margin: 0;
-    padding: 0.8rem 0;
-    overflow: auto;
+    padding: 0.5rem 0 0.6rem;
     font-family: var(--font-mono);
-    font-size: 13px;
-    line-height: 1.65;
+    font-size: 11.5px;
+    line-height: 1.55;
     color: var(--fg-1);
   }
   .code code {
@@ -748,12 +2181,12 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
   }
   .ln {
     display: flex;
-    padding-right: 1rem;
+    padding-right: 0.8rem;
   }
   .no {
     flex: none;
-    width: 2.8rem;
-    padding-right: 1rem;
+    width: 2.2rem;
+    padding-right: 0.8rem;
     text-align: right;
     color: var(--fg-3);
     user-select: none;
@@ -762,6 +2195,10 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
     min-width: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .code :global(.cm) {
+    color: var(--fg-3);
+    font-style: italic;
   }
   .code :global(.kw) {
     color: var(--accent-strong);
@@ -779,21 +2216,15 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
   /* ================= the sequence ================= */
   /* The resting styles above are the last frame; .play runs the sequence from the top. */
   @media (prefers-reduced-motion: no-preference) {
-    .play .bubble p {
-      animation:
-        wb-line-in 0.35s var(--in) ease both,
-        wb-line-lit 0.45s var(--at) ease both;
+    .play .stage-prompt,
+    .play .between,
+    .play .pl {
+      animation: wb-line-in 0.4s var(--at) ease both;
     }
-    .play .plan {
-      animation: wb-plan 4.05s 0s linear both;
+    .play .agent-plan {
+      animation: wb-line-in 0.4s var(--plan-at) ease both;
     }
-    .play .m-text {
-      animation: wb-hide 4.05s 0s linear both;
-    }
-    .play .m-flow {
-      animation: wb-fade 0.3s 3.8s ease both;
-    }
-    .play .node,
+    .play .slot,
     .play .map {
       animation: wb-node 0.55s var(--at) cubic-bezier(0.2, 0.75, 0.15, 1) both;
     }
@@ -806,11 +2237,18 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
         wb-draw 0.5s var(--at) cubic-bezier(0.6, 0, 0.2, 1) both,
         wb-exec 0.4s var(--run) ease both;
     }
-    .play .record {
-      animation: wb-fade 0.3s var(--at) ease both;
+  }
+  @keyframes wb-pan {
+    from {
+      transform: translateY(0);
     }
-    .play .cell {
-      animation: wb-cell 0.35s var(--at) cubic-bezier(0.2, 0.75, 0.15, 1) both;
+  }
+  @keyframes wb-dash {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
     }
   }
   @keyframes wb-line-in {
@@ -827,34 +2265,6 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
     to {
       background: color-mix(in srgb, var(--c) 22%, transparent);
       color: var(--fg-0);
-    }
-  }
-  @keyframes wb-plan {
-    0% {
-      opacity: 0;
-    }
-    5%,
-    85% {
-      opacity: 1;
-      transform: none;
-    }
-    100% {
-      opacity: 0;
-      transform: translateY(-10px) scale(0.985);
-    }
-  }
-  @keyframes wb-hide {
-    0%,
-    90% {
-      opacity: 1;
-    }
-    100% {
-      opacity: 0;
-    }
-  }
-  @keyframes wb-fade {
-    from {
-      opacity: 0;
     }
   }
   @keyframes wb-node {
@@ -896,21 +2306,5 @@ const codeAt = (step: number) => (step === 5 ? PLAN_END - 0.3 : STEP(step) + 0.1
       stroke: rgba(106, 166, 129, 0.95);
     }
   }
-  @keyframes wb-cell {
-    from {
-      opacity: 0;
-      transform: scale(0.6);
-    }
-  }
 
-  @media (max-width: 1000px) {
-    .wb {
-      grid-template-columns: 1fr;
-    }
-    .code-pane {
-      border-left: 0;
-      border-top: 1px solid var(--border-0);
-      height: 24rem;
-    }
-  }
 </style>

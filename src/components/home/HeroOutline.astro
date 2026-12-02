@@ -1,0 +1,621 @@
+---
+/**
+ * The Outline view: the flow's steps in plain words. Each row carries its
+ * block(s), whether it is code or a model call, and the types it takes and
+ * gives as one arrow line. Hovering or focusing a type shows its fields as a
+ * struct (from heroFlowData). The module's steps nest under the Map.
+ */
+import { types, builtins } from "./heroFlowData";
+
+const blockColor: Record<string, string> = {
+  TableSource: "var(--cat-source)",
+  UrlSource: "var(--cat-source)",
+  Map: "#eb9e40",
+  Format: "var(--cat-transformation)",
+  Join: "var(--cat-transformation)",
+  Filter: "var(--cat-transformation)",
+  Template: "var(--cat-transformation)",
+  Model: "var(--cat-extraction)",
+  CheckQuote: "var(--cat-human)",
+  Draft: "var(--cat-synthesis)",
+  Write: "var(--cat-action)",
+};
+
+type Ref = {
+  /** A declared type, a builtin, or a field path such as row.url. */
+  type: string;
+  /** A container around the type: wrap "Table" shows Table<Type>. */
+  wrap?: string;
+  /** Fields this step adds; marked + in the popover. */
+  added?: string[];
+  /** Words for the popover, e.g. what a builtin holds here. */
+  note?: string;
+};
+type Step = {
+  text: string;
+  blocks: string[];
+  model?: boolean;
+  /** "network" or "writes": the only step of its kind. */
+  reach?: "network" | "writes";
+  calls?: string;
+  in?: Ref[];
+  out: Ref;
+  /** A short count shown muted after the output. */
+  count?: string;
+  sub?: { head: string; steps: Step[] };
+};
+
+const findingAdds = ["change", "figure", "basis", "design", "quote", "quote_found"];
+
+const steps: Step[] = [
+  {
+    text: "Read the list of sources.",
+    blocks: ["TableSource"],
+    out: { type: "Source", wrap: "Table" },
+    count: "24 rows",
+  },
+  {
+    text: "Read the evidence questions for this topic.",
+    blocks: ["TableSource"],
+    out: { type: "Question", wrap: "Table" },
+    count: "4 rows",
+  },
+  {
+    text: "Pair each source with each of its topic's questions.",
+    blocks: ["Join"],
+    in: [
+      { type: "Source", wrap: "Table" },
+      { type: "Question", wrap: "Table" },
+    ],
+    out: { type: "Paired", wrap: "Table", added: ["kind", "look_for", "answer", "counts_as"] },
+    count: "~96 rows",
+  },
+  {
+    text: "For each pair, read the source and pull out what it says.",
+    blocks: ["Map"],
+    calls: "~96 runs",
+    in: [{ type: "Paired", wrap: "Table" }],
+    out: { type: "Finding", wrap: "Table", added: findingAdds },
+    sub: {
+      head: "read_evidence, for one pair",
+      steps: [
+        {
+          text: "Fetch the source's page.",
+          blocks: ["UrlSource"],
+          reach: "network",
+          in: [{ type: "row.url", note: "the pair's url" }],
+          out: { type: "Document" },
+        },
+        {
+          text: "Turn it into plain text.",
+          blocks: ["Format"],
+          in: [{ type: "Document" }],
+          out: { type: "Text", note: "the page as plain text" },
+        },
+        {
+          text: "Fill the question and the page into the extraction prompt.",
+          blocks: ["Template"],
+          in: [{ type: "ExtractionInput", added: ["text"] }],
+          out: { type: "Text", note: "the prompt" },
+        },
+        {
+          text: "Have a model fill in the evidence.",
+          blocks: ["Model"],
+          model: true,
+          calls: "~96 calls",
+          in: [{ type: "Text", note: "the prompt" }],
+          out: { type: "Evidence", added: (types.Evidence.fields ?? []).map((f) => f.name) },
+        },
+        {
+          text: "Check the quote appears on the page.",
+          blocks: ["CheckQuote"],
+          in: [{ type: "Evidence" }, { type: "Text", note: "the page" }],
+          out: { type: "Finding", added: ["quote_found"] },
+        },
+      ],
+    },
+  },
+  {
+    text: "Keep only the findings that checked out.",
+    blocks: ["Filter"],
+    in: [{ type: "Finding", wrap: "Table" }],
+    out: { type: "Finding", wrap: "Table" },
+  },
+  {
+    text: "Read the OECD output per hour by country.",
+    blocks: ["TableSource"],
+    out: { type: "Productivity", wrap: "Table" },
+    count: "38 rows",
+  },
+  {
+    text: "Match each finding to its country's OECD figure.",
+    blocks: ["Join"],
+    in: [
+      { type: "Finding", wrap: "Table" },
+      { type: "Productivity", wrap: "Table" },
+    ],
+    out: { type: "Matched", wrap: "Table", added: ["output_per_hour", "year", "source_url"] },
+  },
+  {
+    text: "Write a one-page brief from the matched findings.",
+    blocks: ["Draft"],
+    model: true,
+    calls: "1 call",
+    in: [{ type: "Matched", wrap: "Table" }],
+    out: { type: "Text", note: "the brief, in Markdown" },
+  },
+  {
+    text: "Save it as brief.md.",
+    blocks: ["Write"],
+    reach: "writes",
+    in: [{ type: "Text", note: "the brief" }],
+    out: { type: "Receipt" },
+  },
+];
+
+/** A type's fields; Matched spells out the Finding fields it carries. */
+function fieldsOf(t: string) {
+  const own = (types[t]?.fields ?? []).filter((f) => f.name !== "…");
+  if (t === "Matched") return [...(types.Finding.fields ?? []), ...own];
+  return own;
+}
+/** The enum behind a field type such as Result<Change>, if any. */
+const enumOf = (fieldType: string) => {
+  const name = fieldType.match(/Result<(\w+)>/)?.[1];
+  return name && types[name]?.kind === "enum" ? types[name] : undefined;
+};
+---
+
+{(() => {
+  const renderPop = (r: Ref) => {
+    const decl = types[r.type];
+    if (decl?.kind === "struct") {
+      const added = r.added ?? [];
+      return (
+        <span class="pop" role="tooltip">
+          <span class="pl"><span class="kw">struct</span>{" "}<b>{r.type}</b>{" {"}</span>
+          {fieldsOf(r.type).map((f) => {
+            const e = enumOf(f.type);
+            return (
+              <>
+                <span class:list={["pl", "fl", { add: added.includes(f.name) }]}>
+                  <span class="plus">{added.includes(f.name) ? "+" : ""}</span>
+                  {`${f.name}: `}<span class="ft">{f.type}</span>
+                </span>
+                {e && <span class="pl fl vs">{e.variants!.join(" | ")}</span>}
+              </>
+            );
+          })}
+          <span class="pl">{"}"}</span>
+        </span>
+      );
+    }
+    const desc = builtins[r.type] ?? (r.type === "row.url" ? "String" : undefined);
+    return (
+      <span class="pop" role="tooltip">
+        <span class="pl"><b>{r.type}</b>{desc && <>{": "}<span class="ft">{desc}</span></>}</span>
+        {r.note && <span class="pl vs">{r.note}</span>}
+      </span>
+    );
+  };
+  const renderRef = (r: Ref) => (
+    <span class="tref" tabindex="0">
+      {r.wrap ? <><span class="w">{r.wrap}&lt;</span><b>{r.type}</b><span class="w">&gt;</span></> : <b>{r.type}</b>}
+      {renderPop(r)}
+    </span>
+  );
+  const renderTypes = (s: Step) => {
+    const out = (
+      <>
+        {renderRef(s.out)}
+        {s.count && <span class="count">{s.count}</span>}
+      </>
+    );
+    if (!s.in?.length) return <div class="s-types">{out}</div>;
+    if (s.in.length === 1)
+      return (
+        <div class="s-types">
+          {renderRef(s.in[0])}
+          <span class="arrow">→</span>
+          {out}
+        </div>
+      );
+    return (
+      <div class="s-types join">
+        <span class="ins">{s.in.map((r) => <span class="in">{renderRef(r)}</span>)}</span>
+        <span class="brace" aria-hidden="true"></span>
+        <span class="arrow">→</span>
+        <span class="in">{out}</span>
+      </div>
+    );
+  };
+  const renderStep = (s: Step) => (
+    <li class:list={["step", { "is-model": s.model }]}>
+      <div class="s-row">
+        <span class="s-text">{s.text}</span>
+        <span class="s-right">
+          {s.blocks.map((b) => <span class="blk-tag" style={`--b:${blockColor[b] ?? "var(--fg-2)"}`}>{b}</span>)}
+          <span class:list={["mark", s.model ? "mark-model" : "mark-code"]} title={s.model ? "Calls a model" : "Code: same input, same output"}>
+            {s.model ? "model" : "code"}
+          </span>
+          {s.reach && <span class={`mark mark-${s.reach}`}>{s.reach}</span>}
+          {s.calls && <span class="s-calls">{s.calls}</span>}
+        </span>
+      </div>
+      {renderTypes(s)}
+      {s.sub && (
+        <div class="module">
+          <div class="m-head">{s.sub.head}</div>
+          <ol class="steps sub">{s.sub.steps.map(renderStep)}</ol>
+        </div>
+      )}
+    </li>
+  );
+  return (
+    <div class="hero-outline">
+      <p class="legend">
+        <span class="mark mark-code">code</span> same output every time
+        <span class="sep">·</span>
+        <span class="mark mark-model">model</span> calls a model
+        <span class="sep">·</span>
+        hover a type for its fields
+      </p>
+      <ol class="steps">{steps.map(renderStep)}</ol>
+    </div>
+  );
+})()}
+
+<script>
+  /** The nearest ancestor that scrolls: the pane the popover must stay inside. */
+  function scroller(el: HTMLElement) {
+    let e = el.parentElement;
+    while (e) {
+      const o = getComputedStyle(e).overflowY;
+      if (o === "auto" || o === "scroll") return e;
+      e = e.parentElement;
+    }
+    return document.documentElement;
+  }
+  /** Opens the popover below the type, or above when there is more room there, inside the pane. */
+  function place(ref: HTMLElement) {
+    const pop = ref.querySelector<HTMLElement>(".pop");
+    if (!pop) return;
+    const pane = scroller(ref);
+    const pr = pane.getBoundingClientRect();
+    const paneRight = pr.left + pane.clientWidth;
+    const paneBottom = pr.top + pane.clientHeight;
+    pop.style.maxHeight = "";
+    pop.style.maxWidth = `${Math.max(pane.clientWidth - 16, 120)}px`;
+    pop.style.setProperty("--dx", "0px");
+    const r = ref.getBoundingClientRect();
+    const h = pop.offsetHeight;
+    const below = paneBottom - r.bottom - 8;
+    const above = r.top - pr.top - 8;
+    const up = h > below && above > below;
+    pop.dataset.side = up ? "up" : "down";
+    const room = up ? above : below;
+    if (h > room) pop.style.maxHeight = `${Math.max(room, 60)}px`;
+    const overRight = r.left + pop.offsetWidth - (paneRight - 8);
+    if (overRight > 0) pop.style.setProperty("--dx", `${-Math.min(overRight, r.left - pr.left - 8)}px`);
+  }
+  for (const ref of document.querySelectorAll<HTMLElement>(".hero-outline .tref")) {
+    ref.addEventListener("mouseenter", () => place(ref));
+    ref.addEventListener("focusin", () => place(ref));
+  }
+</script>
+
+<style>
+  .hero-outline {
+    padding: 0.8rem 1.25rem 1.1rem;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.4rem;
+    margin: 0 0 0.7rem;
+    font-size: 0.8em;
+    color: var(--fg-3);
+  }
+  .sep {
+    color: var(--border-1);
+  }
+  .steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .step {
+    position: relative;
+    counter-increment: step;
+    padding: 0 0 0.5rem 2rem;
+    border-bottom: 1px solid var(--border-0);
+  }
+  .step:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .step::before {
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 0.1em;
+    width: 1.35rem;
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    text-align: right;
+    color: var(--fg-3);
+  }
+  .sub .step::before {
+    content: counter(step, lower-alpha);
+  }
+  .s-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.2rem 0.75rem;
+  }
+  .s-text {
+    color: var(--fg-0);
+    font-weight: 500;
+  }
+  .s-right {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .blk-tag {
+    padding: 0 0.35rem;
+    border: 1px solid color-mix(in srgb, var(--b) 55%, transparent);
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.72em;
+    line-height: 1.45;
+    color: color-mix(in srgb, var(--b) 75%, var(--fg-0));
+  }
+  .mark {
+    padding: 0 0.4rem;
+    border: 1px solid var(--border-1);
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.72em;
+    line-height: 1.5;
+    color: var(--fg-2);
+    white-space: nowrap;
+  }
+  .mark-model {
+    border-color: color-mix(in srgb, var(--cat-extraction) 70%, transparent);
+    background: color-mix(in srgb, var(--cat-extraction) 22%, transparent);
+    color: color-mix(in srgb, var(--cat-extraction) 60%, var(--fg-0));
+  }
+  .mark-network {
+    border-color: color-mix(in srgb, var(--cat-source) 60%, transparent);
+    color: color-mix(in srgb, var(--cat-source) 70%, var(--fg-0));
+  }
+  .mark-writes {
+    border-color: color-mix(in srgb, var(--cat-action) 60%, transparent);
+    color: color-mix(in srgb, var(--cat-action) 70%, var(--fg-0));
+  }
+  .s-calls {
+    font-family: var(--font-mono);
+    font-size: 0.72em;
+    color: var(--fg-3);
+  }
+  .is-model > .s-row .s-calls {
+    color: color-mix(in srgb, var(--cat-extraction) 60%, var(--fg-1));
+  }
+
+  /* The type line: in → out, or two inputs converging on one output. */
+  .s-types {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.1rem 0.4rem;
+    margin-top: 0.2rem;
+    font-family: var(--font-mono);
+    font-size: 0.76em;
+    line-height: 1.5;
+    color: var(--fg-3);
+  }
+  .s-types.join {
+    flex-wrap: nowrap;
+    gap: 0 0.35rem;
+  }
+  .ins {
+    display: grid;
+  }
+  .brace {
+    align-self: stretch;
+    width: 0.55em;
+    margin-block: 0.75em;
+    border: 1px solid var(--fg-3);
+    border-left: 0;
+    border-radius: 0 4px 4px 0;
+  }
+  .arrow {
+    color: var(--fg-3);
+  }
+  .count {
+    margin-left: 0.2rem;
+    color: var(--fg-3);
+  }
+  .tref {
+    position: relative;
+    cursor: default;
+    border-radius: 3px;
+    outline-offset: 1px;
+  }
+  .tref .w {
+    color: var(--fg-3);
+  }
+  .tref > b {
+    font-weight: 600;
+    color: #e8bd68;
+    text-decoration: underline dotted color-mix(in srgb, #e8bd68 45%, transparent);
+    text-underline-offset: 3px;
+  }
+  .tref:hover > b,
+  .tref:focus-visible > b {
+    text-decoration-style: solid;
+  }
+
+  /* The struct popover: placed by the script so it stays inside the pane. */
+  .pop {
+    --dx: 0px;
+    position: absolute;
+    left: 0;
+    top: calc(100% + 3px);
+    z-index: 5;
+    display: block;
+    width: max-content;
+    min-width: 12rem;
+    padding: 0.4rem 0.6rem;
+    overflow: auto;
+    border: 1px solid var(--border-1);
+    border-radius: 5px;
+    background: var(--bg-0);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+    font-size: 1em;
+    line-height: 1.45;
+    color: var(--fg-2);
+    white-space: nowrap;
+    transform: translateX(var(--dx));
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.12s ease, visibility 0s 0.12s;
+    pointer-events: none;
+  }
+  .pop[data-side="up"] {
+    top: auto;
+    bottom: calc(100% + 3px);
+  }
+  .tref:hover > .pop,
+  .tref:focus-within > .pop {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 0.12s ease;
+    pointer-events: auto;
+  }
+  .tref:hover,
+  .tref:focus-within {
+    z-index: 6;
+  }
+  .pl {
+    display: block;
+  }
+  .pl b {
+    font-weight: 600;
+    color: #e8bd68;
+  }
+  .kw {
+    color: var(--fg-3);
+  }
+  .fl {
+    padding-left: 1.1em;
+    position: relative;
+    color: var(--fg-1);
+  }
+  .plus {
+    position: absolute;
+    left: 0.25em;
+    color: color-mix(in srgb, #e8bd68 70%, var(--fg-3));
+  }
+  .ft {
+    color: var(--fg-2);
+  }
+  .vs {
+    padding-left: 2.2em;
+    color: var(--fg-3);
+    white-space: normal;
+  }
+  .pl.vs:not(.fl) {
+    padding-left: 0;
+  }
+
+  .module {
+    margin-top: 0.45rem;
+    padding: 0.4rem 0 0.1rem 0.8rem;
+    border-left: 2px solid color-mix(in srgb, var(--cat-module) 45%, transparent);
+  }
+  .m-head {
+    margin-bottom: 0.4rem;
+    font-family: var(--font-mono);
+    font-size: 0.78em;
+    color: var(--fg-3);
+  }
+  .sub {
+    gap: 0.4rem;
+  }
+  .sub .step {
+    padding-bottom: 0.4rem;
+  }
+
+  /* Full screen: scale the whole outline up; the em-sized parts follow. */
+  :global(.fs) .hero-outline {
+    font-size: 23px;
+    padding: 1.4rem 2.5rem 2rem;
+  }
+  :global(.fs) .legend {
+    margin-bottom: 1.2rem;
+  }
+  :global(.fs) .steps {
+    gap: 0.9rem;
+  }
+  :global(.fs) .step {
+    padding: 0 0 0.9rem 2.4em;
+  }
+  :global(.fs) .step:last-child {
+    padding-bottom: 0;
+  }
+  :global(.fs) .step::before {
+    width: 1.8em;
+  }
+  :global(.fs) .s-row {
+    gap: 0.3rem 1.2rem;
+  }
+  :global(.fs) .s-right {
+    gap: 0.5rem;
+  }
+  :global(.fs) .blk-tag,
+  :global(.fs) .mark,
+  :global(.fs) .s-calls {
+    font-size: 0.63em;
+  }
+  :global(.fs) .blk-tag {
+    padding: 0 0.5rem;
+  }
+  :global(.fs) .mark {
+    padding: 0 0.6rem;
+  }
+  :global(.fs) .s-types {
+    margin-top: 0.4rem;
+    font-size: 0.78em;
+    gap: 0.15rem 0.6rem;
+  }
+  :global(.fs) .module {
+    margin-top: 0.8rem;
+    padding: 0.6rem 0 0.2rem 1.3rem;
+  }
+  :global(.fs) .m-head {
+    margin-bottom: 0.7rem;
+    font-size: 0.7em;
+  }
+  :global(.fs) .sub {
+    gap: 0.7rem;
+  }
+  :global(.fs) .sub .step {
+    padding-bottom: 0.7rem;
+  }
+  /* The popover sits inside .s-types, so its 1em already follows the type line. */
+  :global(.fs) .pop {
+    min-width: 14em;
+    padding: 0.6em 0.9em;
+    border-radius: 8px;
+  }
+</style>
