@@ -1,0 +1,14 @@
+Evidence kind: {kind}
+Look for: {look_for}
+Answer as: {answer}
+What counts: {counts_as}
+
+Read the source below and report on this evidence kind only.
+- change: the direction the source reports for this kind (Up, Down, NoChange, Unclear), or NotReported if it says nothing about it.
+- figure: the number the source gives, with its unit, or "none".
+- basis: FirmRecords if measured from company, payroll or financial data; Survey if reported by staff or managers; Estimate if modelled; NotStated otherwise.
+- design: who was studied, how many, over what period, and compared with what.
+- quote: one or two sentences copied word for word from the source that support the change. Do not paraphrase or join sentences.
+
+Source: {title} ({publisher})
+{text}
