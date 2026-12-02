@@ -153,6 +153,31 @@ const steps: Step[] = [
   },
 ];
 
+const blockTip: Record<string, string> = {
+  TableSource: "Reads a saved table, pinned to one revision.",
+  Join: "Combines two tables on a key.",
+  Map: "Runs a module once per row.",
+  UrlSource: "Fetches one URL.",
+  Format: "Converts a document, here HTML to text.",
+  Template: "Fills named fields into fixed text.",
+  Model: "Asks a model to fill a typed record.",
+  CheckQuote: "Checks a quote appears word for word in a text.",
+  Filter: "Keeps the rows that match a rule.",
+  Draft: "Asks a model to write text from its input.",
+  Write: "Saves a file.",
+};
+const markTip = {
+  code: "Plain code: the same input always gives the same output.",
+  model: "Calls a model. Its output can vary from run to run.",
+  network: "The only step that reaches the network, and only the row's URL.",
+  writes: "The only step that writes, and only brief.md.",
+};
+const callsTip: Record<string, string> = {
+  "~96 runs": "Runs once per source and question pair.",
+  "~96 calls": "One model call per source and question pair.",
+  "1 call": "One model call, for the whole brief.",
+};
+
 /** A type's fields; Matched spells out the Finding fields it carries. */
 function fieldsOf(t: string) {
   const own = (types[t]?.fields ?? []).filter((f) => f.name !== "…");
@@ -204,6 +229,13 @@ const enumOf = (fieldType: string) => {
       {renderPop(r)}
     </span>
   );
+  /** A right-hand chip with a short tooltip, reusing the type popover and place(). */
+  const renderTip = (chip: any, text: string) => (
+    <span class="tref tip" tabindex="0">
+      {chip}
+      <span class="pop" role="tooltip"><span class="pl">{text}</span></span>
+    </span>
+  );
   const renderTypes = (s: Step) => {
     const out = (
       <>
@@ -234,12 +266,24 @@ const enumOf = (fieldType: string) => {
       <div class="s-row">
         <span class="s-text">{s.text}</span>
         <span class="s-right">
-          {s.blocks.map((b) => <span class="blk-tag" style={`--b:${blockColor[b] ?? "var(--fg-2)"}`}>{b}</span>)}
-          <span class:list={["mark", s.model ? "mark-model" : "mark-code"]} title={s.model ? "Calls a model" : "Code: same input, same output"}>
-            {s.model ? "model" : "code"}
+          <span class="c-blk">
+            {s.blocks.map((b) => renderTip(
+              <span class="blk-tag" style={`--b:${blockColor[b] ?? "var(--fg-2)"}`}>{b}</span>,
+              blockTip[b] ?? b,
+            ))}
           </span>
-          {s.reach && <span class={`mark mark-${s.reach}`}>{s.reach}</span>}
-          {s.calls && <span class="s-calls">{s.calls}</span>}
+          <span class="c-mark">
+            {renderTip(
+              <span class:list={["mark", s.model ? "mark-model" : "mark-code"]}>{s.model ? "model" : "code"}</span>,
+              s.model ? markTip.model : markTip.code,
+            )}
+          </span>
+          <span class="c-reach">
+            {s.reach && renderTip(<span class={`mark mark-${s.reach}`}>{s.reach}</span>, markTip[s.reach])}
+          </span>
+          <span class="c-calls">
+            {s.calls && renderTip(<span class="s-calls">{s.calls}</span>, callsTip[s.calls] ?? s.calls)}
+          </span>
         </span>
       </div>
       {renderTypes(s)}
@@ -253,13 +297,6 @@ const enumOf = (fieldType: string) => {
   );
   return (
     <div class="hero-outline">
-      <p class="legend">
-        <span class="mark mark-code">code</span> same output every time
-        <span class="sep">·</span>
-        <span class="mark mark-model">model</span> calls a model
-        <span class="sep">·</span>
-        hover a type for its fields
-      </p>
       <ol class="steps">{steps.map(renderStep)}</ol>
     </div>
   );
@@ -308,18 +345,6 @@ const enumOf = (fieldType: string) => {
   .hero-outline {
     padding: 0.8rem 1.25rem 1.1rem;
   }
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.3rem 0.4rem;
-    margin: 0 0 0.7rem;
-    font-size: 0.8em;
-    color: var(--fg-3);
-  }
-  .sep {
-    color: var(--border-1);
-  }
   .steps {
     margin: 0;
     padding: 0;
@@ -363,12 +388,43 @@ const enumOf = (fieldType: string) => {
     color: var(--fg-0);
     font-weight: 500;
   }
+  /* Four aligned columns: block chip(s), code/model, network/writes, count. */
   .s-right {
-    display: inline-flex;
+    display: grid;
+    grid-template-columns: 6.8em 3.6em 4.8em 5em;
     align-items: baseline;
-    gap: 0.3rem;
+    column-gap: 0.3em;
     margin-left: auto;
     white-space: nowrap;
+  }
+  .c-blk {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15em 0.3em;
+  }
+  .s-right .tip {
+    display: inline-block;
+  }
+  .tip .pop {
+    min-width: 0;
+    font-size: 0.85em;
+    white-space: normal;
+    width: max-content;
+    max-width: 22em;
+  }
+  .tip:hover > b,
+  .tip:focus-visible {
+    outline: 1px solid var(--border-1);
+  }
+  @media (max-width: 34rem) {
+    .s-right {
+      grid-template-columns: auto auto auto auto;
+      margin-left: 0;
+    }
+    .c-reach:empty,
+    .c-calls:empty {
+      display: none;
+    }
   }
   .blk-tag {
     padding: 0 0.35rem;
@@ -561,9 +617,6 @@ const enumOf = (fieldType: string) => {
     font-size: 23px;
     padding: 1.4rem 2.5rem 2rem;
   }
-  :global(.fs) .legend {
-    margin-bottom: 1.2rem;
-  }
   :global(.fs) .steps {
     gap: 0.9rem;
   }
@@ -580,7 +633,8 @@ const enumOf = (fieldType: string) => {
     gap: 0.3rem 1.2rem;
   }
   :global(.fs) .s-right {
-    gap: 0.5rem;
+    column-gap: 0.4em;
+    grid-template-columns: 7.4em 4em 5.4em 5.6em;
   }
   :global(.fs) .blk-tag,
   :global(.fs) .mark,
