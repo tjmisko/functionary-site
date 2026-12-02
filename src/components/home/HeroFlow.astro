@@ -32,6 +32,13 @@
  * to the full width of its turn.
  *
  * The canvas (Canvas and Data, in page and full screen) pans by dragging and
+ * zooms with ctrl/cmd + wheel or a trackpad pinch (plain wheel too in full
+ * screen), with two fingers on touch, and with the controls in its corner;
+ * double-click fits. The reader's view is a transform on a wrapper round the
+ * stage, so it composes outside the stage's own (the fit, the build camera,
+ * Data's scale and translate) without touching them. Taking over mid-leadup
+ * stops the camera and the tour; the build, fold and run still play.
+ *
  * Data turns each card of the folded canvas over to show the type it outputs
  * and that type's fields, in the flow's own shape: same order, same wires.
  * Type cards need more room than the cards, so they move to a layout of
@@ -527,6 +534,8 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
         </div>
         <div class="panes" data-panes>
           <div class="view-canvas" data-viewport>
+            <!-- the reader's pan and zoom, outside the stage's own transforms -->
+            <div class="zoom" data-zoom>
             <div class="stage" data-stage style={`width:${W}px; height:${H}px`}>
               <svg class="wires" width={W} height={H}>
                 {edges.map((e, i) => {
@@ -674,6 +683,18 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
                 </div>
               </div>
             </div>
+            </div>
+            <div class="zoom-ctl" role="group" aria-label="Zoom the canvas">
+              <button type="button" data-zoom-by="1.25" aria-label="Zoom in" title="Zoom in">
+                <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+              </button>
+              <button type="button" data-zoom-by="0.8" aria-label="Zoom out" title="Zoom out">
+                <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
+              </button>
+              <button type="button" data-zoom-fit aria-label="Fit the flow" title="Fit the flow">
+                <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3M6 6h4v4H6z" /></svg>
+              </button>
+            </div>
           </div>
 
           <div class="pane pane-outline"><HeroOutline /></div>
@@ -799,10 +820,70 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
       const ty = H * k <= vh ? (vh - H * k) / 2 : Math.min(0, Math.max(vh - H * k, vh / 2 - cy * k));
       return `translate(${tx}px, ${ty}px) scale(${k})`;
     };
-    const fitted = () => {
+    const fitBox = () => {
       W = fig.classList.contains("folded") ? W_MODULE : W_FULL;
       const k = fitScale();
-      return `translate(${(vw - W * k) / 2}px, ${(vh - H * k) / 2}px) scale(${k})`;
+      return { k, x: (vw - W * k) / 2, y: (vh - H * k) / 2 };
+    };
+    const fitted = () => {
+      const f = fitBox();
+      return `translate(${f.x}px, ${f.y}px) scale(${f.k})`;
+    };
+
+    // ---- the reader's view: pan and zoom on a wrapper round the stage
+    // Screen = c + (x, y) + z · (stage's own placement − c), c the pane's centre: the identity is the fit, and
+    // a view stays put about the centre as the pane changes height between views.
+    const zoomEl = fig.querySelector<HTMLElement>("[data-zoom]")!;
+    let view = { z: 1, x: 0, y: 0 };
+    const Z_MIN = 0.3;
+    // 2.5x the fit, or the build camera's reading scale if the reader took over from it closer than that.
+    const zMax = () => Math.max(2.5, readScale() / fitScale());
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    const applyView = (eased = false) => {
+      const cx = vw / 2;
+      const cy = vh / 2;
+      const z = clamp(view.z, Z_MIN, zMax());
+      // The fitted flow spans about the pane; keep at least a margin of it on screen on each axis.
+      const lx = Math.max(0, cx * (1 + z) - Math.min(80, vw / 4));
+      const ly = Math.max(0, cy * (1 + z) - Math.min(80, vh / 4));
+      view = { z, x: clamp(view.x, -lx, lx), y: clamp(view.y, -ly, ly) };
+      zoomEl.classList.toggle("eased", eased);
+      zoomEl.style.transform = `translate(${cx + view.x}px, ${cy + view.y}px) scale(${z}) translate(${-cx}px, ${-cy}px)`;
+    };
+    /** Zoom to z keeping the stage point under (qx, qy) (pane pixels) where it is. */
+    const zoomAt = (qx: number, qy: number, z1: number, eased = false) => {
+      const z0 = view.z;
+      const z = clamp(z1, Z_MIN, zMax());
+      const cx = vw / 2;
+      const cy = vh / 2;
+      view = { z, x: qx - cx - (z * (qx - cx - view.x)) / z0, y: qy - cy - (z * (qy - cy - view.y)) / z0 };
+      applyView(eased);
+    };
+    const cameraRunning = () => anims.some((a) => a.playState === "running");
+    // The reader takes over: the tour stops, and a running build camera hands its framing to the view, so
+    // nothing jumps; the stage goes back to its fit under it. The build, fold and run play on.
+    const takeOver = () => {
+      stopTour();
+      if (!cameraRunning()) return;
+      const m = new DOMMatrixReadOnly(getComputedStyle(stage).transform);
+      const f = fitBox();
+      const z = m.a / f.k;
+      const cx = vw / 2;
+      const cy = vh / 2;
+      stage.style.transition = "none";
+      stage.style.transform = fitted();
+      anims.forEach((a) => a.cancel());
+      anims = [];
+      void stage.offsetWidth;
+      stage.style.transition = "";
+      view = { z, x: m.e - cx - z * (f.x - cx), y: m.f - cy - z * (f.y - cy) };
+      applyView();
+    };
+    // Back to the fit: the view and, unless the camera has it, the stage.
+    const resetView = (eased = false) => {
+      view = { z: 1, x: 0, y: 0 };
+      if (!cameraRunning()) stage.style.transform = fitted();
+      applyView(eased);
     };
 
     // ---- the Data view: the folded canvas eases out to W_DATA, and each card moves to its type card's place
@@ -873,6 +954,7 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
         stage.style.transform = fitted();
         zoomForData();
         place();
+        applyView();
         return;
       }
       const natural = paneHeight();
@@ -887,6 +969,7 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
       stage.style.transform = fitted();
       zoomForData();
       place();
+      applyView();
       // At rest with every turn collapsed, the views card is in view (it only falls below on a short screen).
       if (fig.classList.contains("rest") && turns.every(isCollapsed)) win.scrollTop = Math.max(0, above + vh - winH);
     };
@@ -1035,6 +1118,8 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
       // The pane is shorter on the canvas than on the other views (paneHeight).
       if ((view === "canvas") !== wasCanvas) fit();
       if (typed() === was) return;
+      // Data has its own layout, so a reader's view of the other one means nothing there.
+      resetView(true);
       fig.classList.add("rewiring");
       follow(1300);
       clearTimeout(rewiring);
@@ -1077,6 +1162,8 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
       stopPage();
       clearTimeout(foldTimer);
       show("canvas");
+      view = { z: 1, x: 0, y: 0 };
+      applyView();
       fig.classList.remove("play");
       void fig.offsetWidth;
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -1130,6 +1217,7 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
       hidePop();
       // Back to the figure at rest: its canvas, folded and fitted.
       if (!on) show("canvas");
+      resetView();
       fit();
       wire();
     };
@@ -1211,6 +1299,128 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
       showPop(hit, r.left + r.width / 2, r.top + r.height / 2);
     });
     wires.addEventListener("focusout", hidePop);
+
+    // ---- pan and zoom: drag (one finger on touch), pinch, ctrl/cmd + wheel, the corner controls
+    const local = (e: { clientX: number; clientY: number }) => {
+      const r = viewport.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const pointers = new Map<number, { x: number; y: number }>();
+    let drag: { x: number; y: number; moved: boolean } | null = null;
+    let pinch: { d: number; mx: number; my: number } | null = null;
+    let dragged = false;
+    const twoOf = () => {
+      const [a, b] = [...pointers.values()];
+      return { d: Math.hypot(b.x - a.x, b.y - a.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    };
+    // A press becomes a gesture once it moves: no wire popover, no hover, no click on what it started on.
+    const beginGesture = () => {
+      takeOver();
+      hidePop();
+      if (document.activeElement instanceof SVGPathElement && wires.contains(document.activeElement)) document.activeElement.blur();
+      fig.classList.add("panning");
+    };
+    viewport.addEventListener("pointerdown", (e) => {
+      dragged = false;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if ((e.target as Element).closest(".zoom-ctl")) return;
+      pointers.set(e.pointerId, local(e));
+      if (pointers.size === 1) {
+        drag = { ...local(e), moved: false };
+        return;
+      }
+      if (pointers.size !== 2) return;
+      pointers.forEach((_, id) => viewport.setPointerCapture(id));
+      if (!drag?.moved) beginGesture();
+      pinch = twoOf();
+    });
+    viewport.addEventListener("pointermove", (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      const p = local(e);
+      pointers.set(e.pointerId, p);
+      if (pinch && pointers.size >= 2) {
+        const now = twoOf();
+        view.x += now.mx - pinch.mx;
+        view.y += now.my - pinch.my;
+        zoomAt(now.mx, now.my, pinch.d > 0 ? (view.z * now.d) / pinch.d : view.z);
+        pinch = now;
+        return;
+      }
+      if (!drag) return;
+      if (!drag.moved) {
+        if (Math.hypot(p.x - drag.x, p.y - drag.y) < 4) return;
+        drag.moved = true;
+        viewport.setPointerCapture(e.pointerId);
+        beginGesture();
+      }
+      view.x += p.x - drag.x;
+      view.y += p.y - drag.y;
+      drag.x = p.x;
+      drag.y = p.y;
+      applyView();
+    });
+    const release = (e: PointerEvent) => {
+      if (!pointers.delete(e.pointerId)) return;
+      const moved = !!pinch || !!drag?.moved;
+      pinch = null;
+      // From a pinch to one finger: that finger pans on from where it is.
+      if (pointers.size === 1) {
+        const [p] = [...pointers.values()];
+        drag = { ...p, moved: true };
+        return;
+      }
+      if (pointers.size > 0) return;
+      drag = null;
+      dragged = moved;
+      fig.classList.remove("panning");
+    };
+    viewport.addEventListener("pointerup", release);
+    viewport.addEventListener("pointercancel", release);
+    // A drag ends with a click on whatever it started on; it is not one.
+    viewport.addEventListener(
+      "click",
+      (e) => {
+        if (!dragged) return;
+        dragged = false;
+        e.stopPropagation();
+        e.preventDefault();
+      },
+      true,
+    );
+    // In the page a plain wheel scrolls the page; ctrl/cmd + wheel (and a trackpad pinch, which arrives as one) zooms.
+    // Full screen has no page to scroll, so any wheel zooms there.
+    viewport.addEventListener(
+      "wheel",
+      (e) => {
+        if (!(e.ctrlKey || e.metaKey || isFs())) return;
+        e.preventDefault();
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vh : 1;
+        // A pinch sends small deltas, a mouse wheel's notch a large one; capped so a notch is about a quarter.
+        const dy = clamp(e.deltaY * unit, -30, 30);
+        const p = local(e);
+        takeOver();
+        hidePop();
+        zoomAt(p.x, p.y, view.z * Math.exp(-dy * 0.01));
+      },
+      { passive: false },
+    );
+    // Double-click on the background fits, as the fit control does.
+    viewport.addEventListener("dblclick", (e) => {
+      if ((e.target as Element).closest(".node, .legend, .zoom-ctl")) return;
+      takeOver();
+      resetView(true);
+    });
+    fig.querySelectorAll<HTMLButtonElement>("[data-zoom-by]").forEach((b) =>
+      b.addEventListener("click", () => {
+        takeOver();
+        hidePop();
+        zoomAt(vw / 2, vh / 2, view.z * Number(b.dataset.zoomBy), true);
+      }),
+    );
+    fig.querySelector("[data-zoom-fit]")!.addEventListener("click", () => {
+      takeOver();
+      resetView(true);
+    });
 
     play();
   }
@@ -1444,7 +1654,8 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     display: block;
   }
   .fs-btn,
-  .replay {
+  .replay,
+  .zoom-ctl button {
     flex: none;
     display: grid;
     place-items: center;
@@ -1463,11 +1674,13 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     font-size: 12px;
   }
   .fs-btn:hover,
-  .replay:hover {
+  .replay:hover,
+  .zoom-ctl button:hover {
     color: var(--fg-0);
   }
   .replay:focus-visible,
-  .fs-btn:focus-visible {
+  .fs-btn:focus-visible,
+  .zoom-ctl button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
@@ -1749,6 +1962,7 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     .slot,
     .map,
     .stage,
+    .zoom,
     .legend,
     .wires,
     .window,
@@ -1761,10 +1975,52 @@ const legend = legendOrder.map((t) => ({ name: t, kind: types[t].kind, note: typ
     }
   }
 
+  /* The canvas pans under a drag (one finger on touch, so the page does not scroll from it) and has no text to select. */
   .view-canvas {
     position: relative;
     overflow: hidden;
     transition: height 0.5s cubic-bezier(0.45, 0, 0.2, 1);
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .wb.panning .view-canvas {
+    cursor: grabbing;
+  }
+  .wb.panning .hit {
+    pointer-events: none;
+  }
+  .zoom {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+  }
+  /* eased for the controls and the fit; a drag, pinch or wheel follows the pointer at once */
+  .zoom.eased {
+    transition: transform 0.35s cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  .zoom-ctl {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 3;
+    display: flex;
+    border: 1px solid var(--border-0);
+    border-radius: 8px;
+    background: var(--bg-1);
+    overflow: hidden;
+    cursor: default;
+  }
+  .zoom-ctl button {
+    height: 2rem;
+  }
+  .zoom-ctl button + button {
+    border-left: 1px solid var(--border-0);
+  }
+  /* Outline, Context and Code cover the canvas; its controls go with it. */
+  .wb:not([data-view="canvas"]):not([data-view="data"]) .zoom-ctl {
+    visibility: hidden;
   }
   .stage {
     position: absolute;
