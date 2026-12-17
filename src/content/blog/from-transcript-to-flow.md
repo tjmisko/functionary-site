@@ -42,7 +42,7 @@ The stance is a closed set: supports, contradicts, not found. Two more answers c
 
 **What it doesn't do yet.** Positive reproduction checks the claims that were made. It does not yet find the sources that should have been in the original answer and weren't, or the detail a source contains that the answer omitted. Getting search right for that is the next level of the feature. Likewise, the flow above checks one transcript; the direction we are working toward is a record across many, showing which sources you rely on repeatedly and which conclusions rest on a single one. Those single points of failure are the claims worth reading the source for yourself.
 
-The goal is that positive reproduction is a paste and a few keystrokes away, with falsification sitting next to it, and the whole process laid out in blocks you can read. We are not there yet: the reproduction exists as a flow and runs against test transcripts, and putting it one paste away in the app is the next step.
+The goal is that positive reproduction is a paste and a few keystrokes away, with falsification sitting next to it, and the whole process laid out in blocks you can read. That is roughly where it stands: paste a transcript into the app and the agent builds the reproduction as a flow. What remains is tuning: the agent's skill for laying out the checks, and the prompts inside the blocks that do the judging.
 
 The longer arc is the same move applied to any agent conversation, not only cited answers: take the work someone did once, in chat, and lift it into a flow that does the same kind of task again on new inputs. A conversation works once. A flow is what you get when you write down how it worked.
 
