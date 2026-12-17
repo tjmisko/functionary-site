@@ -38,10 +38,7 @@ const { title = "From prompt to flow", sub = "Eight steps, from a one-off prompt
       </div>
 
       <div class="foot">
-        <div class="now" aria-live="polite">
-          <span class="count" data-count>1 of {chapters.length}</span>
-          <span class="title" data-title>{chapters[0].title}</span>
-        </div>
+        <span class="sr-only" aria-live="polite" data-now>Step 1 of {chapters.length}: {chapters[0].title}</span>
         <div class="ctl">
           <button type="button" class="icon" data-prev aria-label="Previous step">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
@@ -80,8 +77,7 @@ const { title = "From prompt to flow", sub = "Eight steps, from a one-off prompt
     const steps = [...root.querySelectorAll<HTMLButtonElement>("[data-step]")];
     const starts = steps.map((b) => T[b.dataset.step!] ?? 0);
     const stopOf = (i: number) => starts[i + 1] ?? end;
-    const count = root.querySelector<HTMLElement>("[data-count]")!;
-    const title = root.querySelector<HTMLElement>("[data-title]")!;
+    const nowLabel = root.querySelector<HTMLElement>("[data-now]")!;
     const playBtn = root.querySelector<HTMLButtonElement>("[data-play]")!;
     const nextBtn = root.querySelector<HTMLButtonElement>("[data-next]")!;
 
@@ -109,8 +105,7 @@ const { title = "From prompt to flow", sub = "Eight steps, from a one-off prompt
         b.classList.toggle("on", j === cur);
         b.toggleAttribute("aria-current", j === cur);
       });
-      count.textContent = `${cur + 1} of ${steps.length}`;
-      title.textContent = steps[cur].querySelector(".name")!.textContent;
+      nowLabel.textContent = `Step ${cur + 1} of ${steps.length}: ${steps[cur].querySelector(".name")!.textContent}`;
       const last = cur === steps.length - 1;
       const done = now >= z - 0.02;
       const text = playing ? "Pause" : done ? (last ? "Replay" : "Replay step") : "Play";
@@ -134,16 +129,22 @@ const { title = "From prompt to flow", sub = "Eight steps, from a one-off prompt
         paint();
       };
 
-      const finishStep = () => {
-        hero.seek(stopOf(cur));
-        paint();
-        if (cur === steps.length - 1 || !auto || held) return;
+      // Auto moves on only while the figure is on screen; a hold cut short by scrolling away restarts on return.
+      const scheduleHold = () => {
+        if (cur === steps.length - 1 || !auto || held || !visible || holdTimer) return;
         root.classList.add("holding");
         nextBtn.style.setProperty("--hold", `${HOLD}ms`);
         holdTimer = window.setTimeout(() => {
           root.classList.remove("holding");
+          holdTimer = 0;
           if (auto && !held && visible) go(cur + 1);
         }, HOLD);
+      };
+
+      const finishStep = () => {
+        hero.seek(stopOf(cur));
+        paint();
+        scheduleHold();
       };
 
       stage.addEventListener("herotime", (e) => {
@@ -212,11 +213,12 @@ const { title = "From prompt to flow", sub = "Eight steps, from a one-off prompt
           if (visible && !started) {
             started = true;
             go(0);
-          } else if (!visible && playing) {
-            hero.pause();
+          } else if (!visible) {
+            if (playing) hero.pause();
             clearHold();
-          } else if (visible && !playing && !held && now < stopOf(cur) - 0.02) {
-            hero.play();
+          } else if (!playing && !held) {
+            if (now < stopOf(cur) - 0.02) hero.play();
+            else scheduleHold();
           }
         },
         { threshold: 0.45 },
@@ -307,11 +309,11 @@ const { title = "From prompt to flow", sub = "Eight steps, from a one-off prompt
     display: none;
   }
 
-  /* The deck's lower edge: where you are, and how to move. */
+  /* The deck's lower edge: how to move. Where you are shows in the steps below. */
   .foot {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: var(--s-16);
     padding: var(--s-12) var(--s-16);
     border: 1px solid var(--border-0);
@@ -319,27 +321,13 @@ const { title = "From prompt to flow", sub = "Eight steps, from a one-off prompt
     border-radius: 0 0 14px 14px;
     background: var(--bg-1);
   }
-  .now {
-    display: flex;
-    align-items: baseline;
-    gap: var(--s-12);
-    min-width: 0;
-  }
-  .count {
-    font-family: var(--font-mono);
-    font-size: var(--fs-12);
-    color: var(--fg-3);
-    font-variant-numeric: tabular-nums;
-    flex-shrink: 0;
-  }
-  .title {
-    font-size: 1.0625rem;
-    font-weight: 600;
-    color: var(--fg-0);
-    letter-spacing: -0.01em;
-    white-space: nowrap;
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
-    text-overflow: ellipsis;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .ctl {
     display: flex;
