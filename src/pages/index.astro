@@ -158,17 +158,6 @@ const how = [
   </section>
 </BaseLayout>
 
-<style is:global>
-  /* The home page uses the width it has: every section's container, and the header's ends, go to 2000px. */
-  :root {
-    --bar-w: 2000px;
-  }
-  .container.wide {
-    max-width: 2000px;
-    padding-inline: clamp(1.5rem, 1rem + 2vw, 3rem);
-  }
-</style>
-
 <style>
   /* The hero fills the first screen under the header. Its content sits a little above
      centre: more room below than above, so the top gap stays modest. */
