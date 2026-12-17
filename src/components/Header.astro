@@ -27,7 +27,7 @@ const isActive = (href: string) =>
       <img class="mark" src="/logo.svg" alt="" aria-hidden="true" width="26" height="26" />
       <span class="wm">Functionary</span>
     </a>
-    <nav aria-label="Primary">
+    <nav id="site-nav" aria-label="Primary">
       {
         nav.map((item) => (
           <a
@@ -41,8 +41,40 @@ const isActive = (href: string) =>
       }
     </nav>
     <Button href="/download" variant="primary" size="sm">Download</Button>
+    <button
+      type="button"
+      class="menu-btn"
+      aria-label="Menu"
+      aria-expanded="false"
+      aria-controls="site-nav"
+      data-menu-btn
+    >
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path class="l1" d="M2 4.5h12" /><path class="l2" d="M2 8h12" /><path class="l3" d="M2 11.5h12" /></svg>
+    </button>
   </div>
 </header>
+
+<script>
+  // Phones: the nav folds behind a menu button and opens as a panel under the bar.
+  const header = document.querySelector<HTMLElement>("header");
+  const btn = header?.querySelector<HTMLButtonElement>("[data-menu-btn]");
+  if (header && btn) {
+    const set = (open: boolean) => {
+      header.classList.toggle("menu-open", open);
+      btn.setAttribute("aria-expanded", String(open));
+      btn.setAttribute("aria-label", open ? "Close menu" : "Menu");
+    };
+    btn.addEventListener("click", () => set(!header.classList.contains("menu-open")));
+    header.querySelectorAll("nav a").forEach((a) => a.addEventListener("click", () => set(false)));
+    addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && header.classList.contains("menu-open")) {
+        set(false);
+        btn.focus();
+      }
+    });
+    matchMedia("(min-width: 681px)").addEventListener("change", (m) => m.matches && set(false));
+  }
+</script>
 
 <style>
   /* Header scale: 1 on laptops and phones, growing in steps on big monitors so the bar keeps its proportion to the page. */
@@ -76,10 +108,6 @@ const isActive = (href: string) =>
     border-bottom: 1px solid var(--border-0);
     background: color-mix(in srgb, var(--bg-1) 78%, transparent);
     backdrop-filter: blur(var(--blur-toolbar));
-  }
-  /* A full-bleed page sets --bar-w so the bar's ends line up with its canvas; elsewhere the bar keeps the reading width. */
-  .bar.container {
-    max-width: var(--bar-w, var(--container));
   }
   .bar {
     display: flex;
@@ -131,12 +159,74 @@ const isActive = (href: string) =>
     font-size: calc(var(--fs-12) * var(--hs));
     padding: calc(0.4rem * var(--hs)) calc(0.8rem * var(--hs));
   }
+  .menu-btn {
+    display: none;
+  }
   @media (max-width: 680px) {
+    .bar {
+      position: relative;
+      gap: var(--s-12);
+    }
     nav {
       display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      flex-direction: column;
+      gap: 0;
+      margin: 0;
+      padding: var(--s-8) var(--gutter) var(--s-16);
+      border-bottom: 1px solid var(--border-0);
+      background: var(--bg-1);
     }
-    .bar {
-      gap: var(--s-12);
+    .menu-open nav {
+      display: flex;
+    }
+    .navlink {
+      padding: var(--s-12) 0;
+      font-size: var(--fs-15);
+      border-bottom: 1px solid var(--border-0);
+    }
+    .navlink:last-child {
+      border-bottom: 0;
+    }
+    .menu-btn {
+      display: grid;
+      place-items: center;
+      width: 2.25rem;
+      height: 2.25rem;
+      padding: 0;
+      border: 1px solid var(--border-1);
+      border-radius: var(--r-6);
+      background: var(--bg-0);
+      color: var(--fg-1);
+      cursor: pointer;
+    }
+    .menu-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .menu-btn svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+    }
+    .menu-btn path {
+      transition: transform var(--t-fast), opacity var(--t-fast);
+      transform-origin: 8px 8px;
+    }
+    .menu-open .menu-btn .l1 {
+      transform: translateY(3.5px) rotate(45deg);
+    }
+    .menu-open .menu-btn .l2 {
+      opacity: 0;
+    }
+    .menu-open .menu-btn .l3 {
+      transform: translateY(-3.5px) rotate(-45deg);
     }
   }
 </style>
