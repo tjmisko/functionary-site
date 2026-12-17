@@ -157,9 +157,9 @@ const connections = [
 </BaseLayout>
 
 <style>
-  /* Prose sections share the page's left edge with the wider ones. */
+  /* Prose sections share the page's left edge with the wider ones: the container keeps the frame, its children keep the measure. */
   .container.measure {
-    max-width: var(--container);
+    max-width: var(--frame-max);
   }
   .container.measure > * {
     max-width: var(--measure-prose);

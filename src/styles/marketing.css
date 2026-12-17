@@ -33,6 +33,9 @@
   --measure-prose: 42rem; /* ~680px reading column */
   --measure-narrow: 36rem; /* editorial (posts) */
   --container: 1120px;
+  /* One page frame for the whole site: every container, the header and the footer share its width and side gutter, so the left edge never moves between pages. */
+  --frame-max: 2000px;
+  --gutter: clamp(var(--s-24), 4vw, 4.5rem);
 
   /* The Agent kind (D135) has no token in the vendored canvas file yet; the
      block-ontology reference rendering uses this value. Remove when tokens.css
@@ -231,13 +234,9 @@ p,
    ========================================================= */
 .container {
   width: 100%;
-  max-width: var(--container);
+  max-width: var(--frame-max);
   margin-inline: auto;
-  padding-inline: var(--s-24);
-}
-
-.container.wide {
-  max-width: 1400px;
+  padding-inline: var(--gutter);
 }
 
 /* Wide reading pages (Docs, Design): use up to 2000px, and grow the reading
@@ -246,7 +245,6 @@ p,
    as the type gets bigger. A page opts in with .page-wide on its root; the
    header's ends follow through --bar-w. */
 html:has(.page-wide) {
-  --bar-w: 2000px;
   --read-body: clamp(1.0625rem, 0.82rem + 0.45vw, 1.3125rem);
   --read-small: clamp(0.9375rem, 0.78rem + 0.3vw, 1.125rem);
   --read-lead: calc(var(--read-body) * 1.2);
@@ -254,17 +252,12 @@ html:has(.page-wide) {
   --read-h2: clamp(1.5rem, 1.1rem + 0.8vw, 2rem);
   --read-h3: clamp(1.1875rem, 1rem + 0.4vw, 1.4375rem);
   --read-measure: 78ch;
-  --page-wide-max: 2000px;
-  --page-wide-gutter: clamp(var(--s-24), 4vw, 4.5rem);
+  --page-wide-max: var(--frame-max);
+  --page-wide-gutter: var(--gutter);
 }
 
 .page-wide {
   font-size: var(--read-body);
-}
-
-.page-wide .container {
-  max-width: var(--page-wide-max);
-  padding-inline: var(--page-wide-gutter);
 }
 
 /* The site sets p to a fixed 16px; wide pages follow the reading scale. */
